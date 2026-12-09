@@ -2,9 +2,11 @@ import { ADMINS, auth, isAdminEmail, requireAppAccess } from "./auth.js";
 import { db } from "./firebase-config.js";
 import {
   collection,
+  doc,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -69,6 +71,13 @@ function renderMembers() {
     const protectedAdmin = isAdminEmail(email);
     if (protectedAdmin) {
       actionCell.textContent = "Administrator";
+    } else if (member.status === "pending") {
+      const approve = document.createElement("button");
+      approve.className = "button button-primary";
+      approve.type = "button";
+      approve.textContent = "Approve";
+      approve.addEventListener("click", () => setMemberStatus(member, "approved"));
+      actionCell.append(approve);
     } else if (member.status === "approved") {
       const revoke = document.createElement("button");
       revoke.className = "button button-light";
@@ -103,7 +112,8 @@ function safePhotoUrl(value) {
 
 async function setMemberStatus(member, status) {
   const email = member.email || member.id;
-  const action = status === "revoked" ? "revoke access for" : "restore access for";
+  const isApproval = member.status === "pending" && status === "approved";
+  const action = isApproval ? "approve access for" : status === "revoked" ? "revoke access for" : "restore access for";
   if (!window.confirm(`Are you sure you want to ${action} ${email}?`)) return;
   const adminEmail = auth.currentUser?.email?.trim().toLowerCase();
   if (!adminEmail || isAdminEmail(email)) return;
@@ -112,7 +122,25 @@ async function setMemberStatus(member, status) {
     ? { status, approvedBy: adminEmail, approvedAt: serverTimestamp() }
     : { status, revokedBy: adminEmail, revokedAt: serverTimestamp() };
   try {
-    await updateDoc(member.ref, changes);
+    if (isApproval) {
+      const mailRef = doc(collection(db, "approvalMail"));
+      const queued = await runTransaction(db, async transaction => {
+        const latest = await transaction.get(member.ref);
+        if (latest.data()?.status !== "pending") return false;
+        transaction.update(member.ref, { ...changes, approvalMailId: mailRef.id });
+        transaction.set(mailRef, {
+          to: member.ref.id,
+          message: {
+            subject: "Your Sanctuary Center access request was approved",
+            text: "Your request to access the Sanctuary Center Foodstuff Delivery Monitoring System was approved. You can now sign in with the email address used to request access."
+          }
+        });
+        return true;
+      });
+      if (queued) usersStatus.textContent = "Access approved and confirmation email queued.";
+    } else {
+      await updateDoc(member.ref, changes);
+    }
   } catch (error) {
     console.error(error?.code ?? "unknown", error?.message ?? String(error));
     usersStatus.textContent = error instanceof Error ? error.message : "Unable to change member access.";
