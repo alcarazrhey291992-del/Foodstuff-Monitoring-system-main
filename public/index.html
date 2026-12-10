@@ -13,52 +13,19 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-  <main class="landing-screen" id="landingScreen" aria-labelledby="landingTitle">
-    <div class="landing-container">
-      <header class="landing-header">
-        <img src="./images/logo.png" alt="" width="52" height="52">
-        <div>
-          <strong>Sanctuary Center</strong>
-          <span>Department of Social Welfare and Development</span>
-        </div>
-      </header>
-      <div class="landing-content">
-        <section class="landing-hero">
-          <h1 id="landingTitle" tabindex="-1">Foodstuff Delivery Monitoring System</h1>
-          <p>Track foodstuff deliveries, review monthly totals, and coordinate follow-ups for Sanctuary Center.</p>
-          <button class="button landing-sign-in" id="openSignInButton" type="button">Sign In <span aria-hidden="true">&rarr;</span></button>
-        </section>
-        <section class="landing-features" aria-label="Workspace features">
-          <div>
-            <h2>Monthly Matrix</h2>
-            <p>Record deliveries and review quantities by item and date.</p>
-          </div>
-          <div>
-            <h2>Monthly Overview</h2>
-            <p>Review totals across delivery lots and export reports.</p>
-          </div>
-          <div>
-            <h2>Comments Center</h2>
-            <p>Discuss delivery records and follow up with your team.</p>
-          </div>
-        </section>
-      </div>
-    </div>
-  </main>
-  <main class="auth-screen" id="authScreen" hidden>
+  <main class="auth-screen" id="authScreen">
     <section class="auth-card" aria-labelledby="authTitle">
-      <button class="auth-text-button auth-back-button" id="backToLandingButton" type="button"><span aria-hidden="true">&larr;</span> Back to home</button>
       <header class="auth-brand">
         <div class="auth-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3 20 6v5c0 4.5-3 8-8 10-5-2-8-5.5-8-10V6l8-3Z"/>
             <path d="m9 12 2 2 4-5"/>
-          </svg>
+          </svg>X
         </div>
         <p class="auth-brand-name">Sanctuary Center</p>
         <p class="auth-brand-description">Foodstuff Delivery Monitoring System</p>
       </header>
-      <h1 id="authTitle" tabindex="-1">Sign in to your account</h1>
+      <h1 id="authTitle">Sign in to your account</h1>
       <p class="auth-copy" id="authCopy" hidden></p>
       <form id="emailLoginForm">
         <label class="field-label" for="loginEmail">Email address</label>
@@ -135,10 +102,7 @@
         <a class="sidebar-link" href="#export" data-view-link="export"><span aria-hidden="true">⇩</span> Print / Export</a>
         <a class="sidebar-link admin-nav-link" id="auditLogLink" href="#audit" data-view-link="audit" hidden><span aria-hidden="true">☷</span> Audit Log</a>
       </nav>
-      <div class="sidebar-bottom">
-        <div>Department of Social Welfare and Development<br>Sanctuary Center</div>
-        <button class="sign-out-link" id="signOutButton" type="button">Sign Out</button>
-      </div>
+      <div class="sidebar-bottom">Department of Social Welfare and Development<br>Sanctuary Center</div>
     </aside>
 
     <main class="main">
@@ -160,6 +124,7 @@
           <button class="button button-notifications" id="commentsPanelToggle" type="button" aria-expanded="false">Notifications <span id="notificationButtonBadge" class="count-badge">0</span></button>
           <div class="account-controls">
             <span id="signedInEmail" class="account-email" aria-live="polite"></span>
+            <button class="sign-out-link" id="signOutButton" type="button">Sign Out</button>
             <label class="freeze-control" for="freezeHeaderToggle"><input id="freezeHeaderToggle" type="checkbox"> Freeze header</label>
             <label class="freeze-control" for="freezePanesToggle"><input id="freezePanesToggle" type="checkbox"> Freeze panes</label>
           </div>
