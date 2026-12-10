@@ -4,14 +4,21 @@
 }
 
 @media print {
+  body.printing-lot-report .app-shell { display: none !important; }
+  body.printing-lot-report #lotReportPrint[hidden] { display: block !important; }
+  .lot-report-print h1 { font-size: 15pt; margin-bottom: 4px; }
+  .lot-report-print table { width: 100%; border-collapse: collapse; }
+  .lot-report-print thead { display: table-header-group; }
+  .lot-report-print tr { break-inside: avoid; }
+  .lot-report-print th, .lot-report-print td { padding: 4px; border: 1px solid var(--print-border); text-align: left; }
   body { min-width: 0; color: var(--print-ink); background: var(--white); font: 9pt Arial, sans-serif; }
   .app-shell { display: block; min-height: 0; }
-  .sidebar, .sidebar-scrim, .topbar, .month-tabs, .toolbar, .date-tools, .matrix-hint, .matrix-card-controls, .view-titlebar, .storage-warning, .dialog, .toast, .lot-tabs, .view-subtabs, .notifications-view, .embedded-view, .configuration-view, .export-view { display: none !important; }
+  .sidebar, .sidebar-scrim, .topbar, .workspace-period, .toolbar, .date-tools, .matrix-hint, .matrix-card-controls, .view-titlebar, .storage-warning, .dialog, .toast, .lot-tabs, .view-subtabs, .notifications-view, .embedded-view, .configuration-view, .export-view { display: none !important; }
   .content-view:not(.matrix-view) { display: none !important; }
   .matrix-view { display: block !important; }
   .app-shell.overview-print .content-view[data-app-view="overview"] { display: block !important; margin: 0; padding: 0; border: 0; }
   .app-shell.overview-print .matrix-view { display: none !important; }
-  .app-shell.overview-print .overview-controls, .app-shell.overview-print .lot-summary-grid { display: none !important; }
+  .app-shell.overview-print .overview-controls, .app-shell.overview-print .lot-summary-grid, .app-shell.overview-print .dashboard-charts { display: none !important; }
   .app-shell.overview-print .overview-empty { border: 0; padding: 8px 0; }
   .app-shell.overview-print .summary-table-scroll { max-height: none; overflow: visible; margin-top: 8px; }
   .app-shell.overview-print .summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 6.5pt; }
@@ -77,6 +84,8 @@
   .matrix-table.card-mode { display: table; }
   .matrix-table.card-mode tbody { display: table-row-group; }
   .matrix-table.card-mode tbody tr[data-item-id] { display: table-row !important; }
+  .matrix-filters, .matrix-filter-status { display: none !important; }
+  #matrixBody tr[data-item-id][hidden] { display: table-row !important; }
   .matrix-table.card-mode tbody tr[data-item-id] td { display: table-cell !important; }
   .matrix-table.card-mode tbody tr[data-item-id] td::before { content: none; }
   .matrix-table th, .matrix-table td { position: static !important; padding: 3px; border: 1px solid var(--print-border); color: var(--print-ink) !important; background: var(--white) !important; font-size: 7pt; }

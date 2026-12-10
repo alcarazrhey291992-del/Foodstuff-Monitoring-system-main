@@ -1,6 +1,6 @@
 import { LOTS } from "./db.js";
 import { getItemTotals } from "./matrix.js";
-import { formatDate } from "./ui.js";
+import { formatDate, formatMoney, formatQuantity } from "./ui.js";
 
 function csvCell(value) {
   let text = String(value ?? "");
@@ -67,6 +67,102 @@ export function exportCurrentLot({ monthData, lotId, year, monthNumber }) {
     content,
     "text/csv;charset=utf-8"
   );
+}
+
+const LOT_REPORT_HEADERS = [
+  "Date", "Item", "Unit", "Unit price (PHP)", "Proposed qty.",
+  "Scheduled delivered qty.", "Catch-up qty.", "Total delivered qty.",
+  "Proposed amount (PHP)", "Delivered amount (PHP)"
+];
+
+export function buildLotReport(lots, from, to) {
+  const inRange = date => typeof date === "string" && date >= from && date <= to;
+  const rows = [];
+  for (const lot of lots) {
+    const dates = lot.deliveryDates.filter(entry => inRange(entry.date));
+    for (const item of lot.items) {
+      const datesByDay = new Map();
+      for (const entry of dates) {
+        if (!item.quantities?.[entry.id]) continue;
+        const dailyDates = datesByDay.get(entry.date) || [];
+        dailyDates.push(entry);
+        datesByDay.set(entry.date, dailyDates);
+      }
+      const catchUpsByDay = new Map();
+      for (const entry of item.catchUps || []) {
+        if (!inRange(entry.date)) continue;
+        const dailyCatchUps = catchUpsByDay.get(entry.date) || [];
+        dailyCatchUps.push(entry);
+        catchUpsByDay.set(entry.date, dailyCatchUps);
+      }
+      const days = new Set([...datesByDay.keys(), ...catchUpsByDay.keys()]);
+      for (const date of days) {
+        const totals = getItemTotals(
+          { ...item, catchUps: catchUpsByDay.get(date) || [] },
+          datesByDay.get(date) || []
+        );
+        if (totals.proposed || totals.actual) rows.push({ date, item, totals });
+      }
+    }
+  }
+  return rows.sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name));
+}
+
+function lotReportRow({ date, item, totals }, printing = false) {
+  const money = printing ? formatMoney : value => value.toFixed(2);
+  const quantity = printing ? formatQuantity : value => value;
+  return [
+    printing ? formatDate(date) : date, item.name || "Unnamed item", item.unit,
+    money(Number(item.unitPrice) || 0), quantity(totals.proposed),
+    quantity(totals.scheduledActual), quantity(totals.catchUpActual), quantity(totals.actual),
+    money(totals.proposedAmount), money(totals.actualAmount)
+  ];
+}
+
+export function downloadLotReport({ lot, from, to, rows }) {
+  const lines = [
+    ["Lot", lot.name, lot.description],
+    ["From", from, "To", to],
+    LOT_REPORT_HEADERS,
+    ...rows.map(row => lotReportRow(row))
+  ];
+  const content = lines.map(row => row.map(csvCell).join(",")).join("\r\n");
+  downloadFile(`foodstuff-${lot.id}-${from}-to-${to}.csv`, content, "text/csv;charset=utf-8");
+}
+
+export function printLotReport({ lot, from, to, rows }) {
+  const report = document.getElementById("lotReportPrint");
+  const title = document.createElement("h1");
+  title.textContent = "Sanctuary Center Foodstuff Delivery Report";
+  const detail = document.createElement("p");
+  detail.textContent = `${[lot.name, lot.description].filter(Boolean).join(" – ")} · ${formatDate(from)} to ${formatDate(to)}`;
+  const table = document.createElement("table");
+  const heading = table.createTHead().insertRow();
+  for (const label of LOT_REPORT_HEADERS) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    heading.append(cell);
+  }
+  const body = table.createTBody();
+  for (const record of rows) {
+    const row = body.insertRow();
+    for (const value of lotReportRow(record, true)) row.insertCell().textContent = value;
+  }
+  report.replaceChildren(title, detail, table);
+  const clear = () => {
+    document.body.classList.remove("printing-lot-report");
+    report.replaceChildren();
+  };
+  window.addEventListener("afterprint", clear, { once: true });
+  document.body.classList.add("printing-lot-report");
+  try {
+    window.print();
+  } catch (error) {
+    window.removeEventListener("afterprint", clear);
+    clear();
+    throw error;
+  }
 }
 
 export function exportAllData({ yearFilter, months, units, comments, notifications, auditLogs, format }) {

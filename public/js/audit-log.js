@@ -101,7 +101,7 @@ for (const filter of [fromDate, toDate, authorFilter, lotFilter]) {
 }
 
 try {
-  if (await requireAppAccess()) {
+  if (await requireAppAccess(true)) {
     entries = await getAuditLogs();
     populateFilters();
     render();

@@ -1,5 +1,33 @@
 import { LOTS } from "./db.js";
-import { getItemTotals, getLotTotals, getMonthTotals, getRowStatus } from "./matrix.js";
+import { getDeliveryStatus, getItemTotals, getLotTotals, getMonthTotals, getRowStatus } from "./matrix.js";
+
+const ITEM_CHOICES_BY_LOT = {
+  lot1: [
+    "Ampalaya", "Baguio Beans", "Cabbage", "Calamansi", "Carrots", "Cucumber",
+    "Eggplant", "Kangkong", "Okra", "Pechay", "Sayote", "Squash", "Tomatoes",
+    "Bananas", "Mangoes", "Papaya", "Pineapple", "Watermelon"
+  ],
+  lot2: [
+    "Bangus", "Cream Dory", "Galunggong", "Mackerel", "Tilapia", "Tuna",
+    "Crab", "Mussels", "Shrimp", "Squid"
+  ],
+  lot3: [
+    "Beef Brisket", "Beef Shank", "Ground Beef", "Ground Pork",
+    "Pork Belly", "Pork Chops", "Pork Ribs", "Pork Shoulder"
+  ],
+  lot4: [
+    "Chicken Breast", "Chicken Drumsticks", "Chicken Thighs", "Chicken Wings",
+    "Whole Chicken", "Chicken Eggs"
+  ],
+  lot5: [
+    "Canned Sardines", "Cooking Oil", "Cornstarch", "Flour", "Iodized Salt",
+    "Pasta", "Soy Sauce", "Sugar", "Vinegar"
+  ],
+  lot6: [
+    "Angelica Rice", "Dinorado Rice", "Jasmine Rice", "Sinandomeng Rice", "Well-Milled Rice",
+    "Sample Brand A – Dinorado Rice", "Sample Brand B – Jasmine Rice"
+  ]
+};
 
 const moneyFormat = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const quantityFormat = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
@@ -124,7 +152,10 @@ function dateCellHeader(date, dateIndex, totalDates) {
 
 function createRow(item, rowIndex, lotData, units) {
   const row = document.createElement("tr");
-  row.className = `row-${getRowStatus(item, lotData.deliveryDates)}-delivered`;
+  const totals = getItemTotals(item, lotData.deliveryDates);
+  const status = getDeliveryStatus(totals);
+  row.dataset.deliveryStatus = status;
+  if (status !== "Not Scheduled") row.className = `row-${getRowStatus(totals)}-delivered`;
   row.dataset.itemId = item.id;
   const unitCell = makeCell();
   unitCell.className = "sticky-unit";
@@ -196,14 +227,6 @@ function createRow(item, rowIndex, lotData, units) {
     row.append(proposedCell, actualCell);
   }
 
-  const totals = getItemTotals(item, lotData.deliveryDates);
-  const statusText = totals.overDelivered
-    ? "Over-delivered"
-    : totals.undelivered === 0 && totals.proposed > 0
-      ? "Fully Delivered"
-      : totals.actual > 0
-        ? `Partially Delivered · ${formatQuantity(totals.undelivered)} remaining`
-        : "Undelivered";
   const proposedTotalCell = makeCell(formatMoney(totals.proposedAmount), "money-cell");
   makeCommentable(proposedTotalCell, item.id, "totalProposed");
   row.append(proposedTotalCell);
@@ -214,7 +237,7 @@ function createRow(item, rowIndex, lotData, units) {
   undeliveredCell.className = `qty-cell${totals.overDelivered ? " over-delivered" : ""}`;
   makeCommentable(undeliveredCell, item.id, "undelivered");
   undeliveredCell.append(textElement("strong", formatQuantity(totals.undelivered)));
-  undeliveredCell.append(textElement("div", statusText, "status-label"));
+  undeliveredCell.append(textElement("span", status, "delivery-status"));
   const lastDelivery = totals.lastDeliveryDate
     ? `Last delivery: ${formatDate(totals.lastDeliveryDate)}`
     : "No delivery recorded";
@@ -315,7 +338,22 @@ export function renderLotTabs(container, activeLotId, onSelect) {
   }
 }
 
-export function renderMatrix({ monthData, lotId, units, year, monthNumber }) {
+export function renderItemChoices(lotId, items, savedNames = []) {
+  const itemChoice = document.getElementById("matrixItemChoice");
+  const previousChoice = itemChoice.dataset.lotId === lotId ? itemChoice.value : "";
+  const existingNames = new Set(items.map(item => String(item.name || "").trim().toLocaleLowerCase()));
+  const names = new Map();
+  for (const name of [...(ITEM_CHOICES_BY_LOT[lotId] || []), ...savedNames]) {
+    const key = name.toLocaleLowerCase();
+    if (!existingNames.has(key)) names.set(key, name);
+  }
+  const choices = [...names.values()].sort((a, b) => a.localeCompare(b, "en-PH"));
+  itemChoice.dataset.lotId = lotId;
+  itemChoice.replaceChildren(new Option("Custom item", ""), ...choices.map(name => new Option(name, name)));
+  if (choices.includes(previousChoice)) itemChoice.value = previousChoice;
+}
+
+export function renderMatrix({ monthData, lotId, units, year, monthNumber, savedItemNames }) {
   const safeMonthData = monthData && monthData.lots ? monthData : { lots: {} };
   for (const lot of LOTS) {
     if (!safeMonthData.lots[lot.id]) {
@@ -324,6 +362,7 @@ export function renderMatrix({ monthData, lotId, units, year, monthNumber }) {
   }
   const lot = LOTS.find(entry => entry.id === lotId) || LOTS[0];
   const lotData = safeMonthData.lots[lotId] || { deliveryDates: [], items: [] };
+  renderItemChoices(lot.id, lotData.items, savedItemNames);
   document.getElementById("periodHeading").textContent =
     `${new Intl.DateTimeFormat("en-PH", { month: "long", year: "numeric", timeZone: "Asia/Manila" }).format(new Date(Date.UTC(year, monthNumber - 1, 1, 12)))} · Monthly market order and delivery monitoring`;
   document.getElementById("lotDescription").textContent = `Enter the complete monthly market order and track each ${(lot.description || lot.name).toLocaleLowerCase()} delivery.`;

@@ -129,9 +129,9 @@ function getFirestoreMatrixId(monthKey, lotId) {
   return `${year}_${month}_${lotId}`;
 }
 
-async function readFirestoreMonthData(monthKey) {
+async function readFirestoreMonthData(monthKey, selectedLots = LOTS) {
   const lots = {};
-  for (const lot of LOTS) {
+  for (const lot of selectedLots) {
     const matrixRef = doc(db, "matrices", getFirestoreMatrixId(monthKey, lot.id));
     const matrixSnap = await getDoc(matrixRef);
     const lotData = makeEmptyLot();
@@ -441,7 +441,8 @@ function documentChanges(monthKey, beforeData, afterData, authorName) {
           ref: doc(collection(matrixRef, collectionName), id),
           oldValue,
           newValue,
-          collectionName
+          collectionName,
+          lotId: lot.id
         });
       }
     }
@@ -498,6 +499,14 @@ async function writeFirestoreMonthData(monthKey, beforeData, monthData, authorNa
 
   const writes = records.filter(record => !record.parent);
   const parents = records.filter(record => record.parent);
+  const catalog = new Map();
+  for (const write of writes) {
+    if (write.collectionName !== "items") continue;
+    const name = String(write.newValue?.name ?? "").trim();
+    if (!name || name === String(write.oldValue?.name ?? "").trim()) continue;
+    const { lotId } = write;
+    catalog.set(`${lotId}:${encodeURIComponent(name.toLocaleLowerCase())}`, { lotId, name });
+  }
   const claims = parents.flatMap(parent => itemNameClaims(
     monthKey,
     parent.lotId,
@@ -508,7 +517,7 @@ async function writeFirestoreMonthData(monthKey, beforeData, monthData, authorNa
     ref: doc(collection(db, "auditLogs")),
     data: { ...change, who: authorName, createdAt: serverTimestamp() }
   }));
-  if (writes.length + parents.length + claims.length + auditDocuments.length > 450) {
+  if (writes.length + parents.length + claims.length + auditDocuments.length + catalog.size > 450) {
     throw new Error("This edit affects too many records to save safely at once. Split it into smaller changes and try again.");
   }
 
@@ -567,13 +576,45 @@ async function writeFirestoreMonthData(monthKey, beforeData, monthData, authorNa
       }
     });
     for (const audit of auditDocuments) transaction.set(audit.ref, audit.data);
+    for (const [id, item] of catalog) transaction.set(doc(db, "itemCatalog", id), item);
   });
+}
+
+export function subscribeToItemCatalog(callback, onError) {
+  return onSnapshot(collection(db, "itemCatalog"), snapshot => {
+    const namesByLot = new Map();
+    for (const entry of snapshot.docs) {
+      const { lotId, name } = entry.data();
+      if (typeof name !== "string" || !name.trim()) continue;
+      if (!namesByLot.has(lotId)) namesByLot.set(lotId, []);
+      namesByLot.get(lotId).push(name);
+    }
+    callback(namesByLot);
+  }, onError);
 }
 
 export async function getMonthData(monthKey) {
   return await readFirestoreMonthData(monthKey);
 }
 
+export async function getLotReportData(lotId) {
+  const lot = LOTS.find(entry => entry.id === lotId);
+  if (!lot) throw new Error("Choose a valid lot.");
+  const snapshot = await getDocs(query(collection(db, "matrices"), where("lot", "==", lotId)));
+  const monthKeys = [...new Set(snapshot.docs.map(matrixDoc => {
+    const { year, month } = matrixDoc.data();
+    return `${year}-${String(month).padStart(2, "0")}`;
+  }).filter(key => /^\d{4}-(0[1-9]|1[0-2])$/.test(key)))];
+  const lots = [];
+  for (let index = 0; index < monthKeys.length; index += 4) {
+    const batch = await Promise.all(monthKeys.slice(index, index + 4).map(async key => {
+      const month = await readFirestoreMonthData(key, [lot]);
+      return month.lots[lotId];
+    }));
+    lots.push(...batch);
+  }
+  return lots;
+}
 export async function ensureMonthData(monthKey, authorName) {
   const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
   if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) {

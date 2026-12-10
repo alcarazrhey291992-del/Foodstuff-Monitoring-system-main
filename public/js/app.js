@@ -4,6 +4,7 @@ import {
   ensureYear,
   getAllMonthData,
   getAuditLogs,
+  getLotReportData,
   getAvailableYears,
   getMonthData,
   getPreviousMonthKey,
@@ -11,6 +12,7 @@ import {
   LOTS,
   makeId,
   saveMonthData,
+  subscribeToItemCatalog,
   subscribeToMonthData
 } from "./db.js";
 import {
@@ -57,9 +59,10 @@ import {
   subscribeToReplies,
   updateComment
 } from "./comments.js";
-import { exportAllData, exportCurrentLot } from "./export.js";
-import { getItemTotals, getRowStatus } from "./matrix.js";
-import { formatDate, formatMoney, formatQuantity, renderLotTabs, renderMatrix } from "./ui.js";
+import { buildLotReport, downloadLotReport, exportAllData, exportCurrentLot, printLotReport } from "./export.js";
+import { getDeliveryCompletion, getDeliveryStatus, getItemTotals, getRowStatus } from "./matrix.js";
+import { formatDate, formatMoney, formatQuantity, renderItemChoices, renderLotTabs, renderMatrix } from "./ui.js";
+import { renderDashboardCharts, resetDashboardCharts } from "./dashboard-charts.js";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -86,6 +89,8 @@ const state = {
   unsubscribeComments: null,
   unsubscribeMonth: null,
   unsubscribeNotifications: null,
+  unsubscribeItemCatalog: null,
+  itemCatalog: new Map(),
   unsubscribeReplies: null,
   matrixCardIndex: 0,
   activeCellRef: null,
@@ -137,7 +142,7 @@ function setActiveView(view = activeView(), updateHash = false) {
       `${window.location.pathname}${window.location.search}#matrix`
     );
   }
-  const adminOnlyView = ["login-history", "users", "audit"].includes(allowedView);
+  const adminOnlyView = ["login-history", "users", "audit", "config"].includes(allowedView);
   const nextView = adminOnlyView && !isAdminEmail(currentUser?.email) ? "restricted" : allowedView;
   if (updateHash && window.location.hash !== `#${nextView}`) {
     window.location.hash = nextView;
@@ -167,7 +172,7 @@ function setActiveView(view = activeView(), updateHash = false) {
   setSidebarOpen(false);
   if (nextView === "config") renderConfigurationView();
   if (nextView === "overview") renderSummaryTable();
-  if (nextView === "export") setViewState("exportViewState", "Choose an export action.");
+  if (nextView === "export") prepareLotReport();
   const viewTitles = {
     matrix: "Monthly Matrix",
     overview: "Monthly Overview / Summary",
@@ -201,7 +206,7 @@ function getOverviewRecords() {
         item,
         lot,
         totals,
-        status: getRowStatus(item, lotData.deliveryDates),
+        status: getRowStatus(totals),
         orderedAmount: totals.proposedAmount
       };
     });
@@ -221,14 +226,14 @@ function getVisibleOverviewRecords(records) {
 
 function overviewRecordStatusText(record) {
   const unit = record.item.unit || "";
-  const status = record.status === "fully"
-    ? "Fully delivered"
-    : record.status === "partial"
-      ? `Partially delivered · ${formatQuantity(record.totals.undelivered)}${unit ? ` ${unit}` : ""} remaining · Last delivery: ${formatDate(record.totals.lastDeliveryDate)}`
-      : "Undelivered";
-  return record.totals.overDelivered
-    ? `${status} · Over-delivered by ${formatQuantity(record.totals.actual - record.totals.proposed)}${unit ? ` ${unit}` : ""}`
-    : status;
+  const status = getDeliveryStatus(record.totals);
+  if (record.totals.overDelivered) {
+    return `${status} by ${formatQuantity(record.totals.actual - record.totals.proposed)}${unit ? ` ${unit}` : ""}`;
+  }
+  if (status === "Partially Delivered") {
+    return `${status} · ${formatQuantity(record.totals.undelivered)}${unit ? ` ${unit}` : ""} remaining · Last delivery: ${formatDate(record.totals.lastDeliveryDate)}`;
+  }
+  return status;
 }
 
 function highlightOverviewItemInMatrix() {
@@ -236,6 +241,7 @@ function highlightOverviewItemInMatrix() {
   const row = [...document.querySelectorAll("#matrixBody tr[data-item-id]")]
     .find(candidate => candidate.dataset.itemId === state.overviewHighlightItemId);
   if (!row || row.closest("[hidden]")) return;
+  showMatrixCardFor(row);
   state.overviewHighlightItemId = "";
   row.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
   row.classList.add("summary-item-flash");
@@ -276,14 +282,25 @@ function downloadOverviewCsv() {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+const completionFormat = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 1 });
+
+function renderDeliveryCompletion(label, progress, proposed, undelivered) {
+  const percentage = getDeliveryCompletion(proposed, undelivered);
+  label.textContent = percentage === null ? "No proposed value" : `${completionFormat.format(percentage)}%`;
+  progress.value = percentage ?? 0;
+  progress.classList.toggle("is-complete", percentage === 100);
+}
+
 function renderSummaryTable() {
   const body = document.getElementById("summaryRows");
   const table = document.getElementById("overviewTable");
   const emptyState = document.getElementById("overviewEmptyState");
   const cards = document.getElementById("lotSummary");
+  const metrics = document.getElementById("dashboardMetrics");
   const lotFilter = document.getElementById("overviewLotFilter");
   if (!body || !table || !emptyState || !cards || !lotFilter) return;
   if (!state.monthData) {
+    metrics.hidden = true;
     setViewState("overviewViewState", "Loading monthly overview…");
     return;
   }
@@ -303,6 +320,7 @@ function renderSummaryTable() {
   cards.replaceChildren();
   body.replaceChildren();
   if (state.configurationError) {
+    metrics.hidden = true;
     table.hidden = true;
     emptyState.hidden = true;
     setViewState("overviewViewState", "Unable to load monthly overview data.", "error");
@@ -317,25 +335,28 @@ function renderSummaryTable() {
   let orderedAmount = 0;
   let deliveredAmount = 0;
   let undeliveredAmount = 0;
+  const lotAmounts = [];
 
   for (const lot of LOTS) {
     const records = allRecords.filter(record => record.lot.id === lot.id);
     const lotUndeliveredAmount = records.reduce((sum, record) => sum + record.totals.undeliveredAmount, 0);
-    const notFullyDelivered = records.filter(record => record.status !== "fully").length;
+    const lotProposedAmount = records.reduce((sum, record) => sum + record.totals.proposedAmount, 0);
+    const lotDeliveredAmount = records.reduce((sum, record) => sum + record.totals.actualAmount, 0);
+    lotAmounts.push({ label: lot.name, proposed: lotProposedAmount, delivered: lotDeliveredAmount });
     const card = document.createElement("button");
     card.type = "button";
     card.className = `lot-summary-card${selectedLot === lot.id ? " selected" : ""}`;
-    card.setAttribute("aria-label", `Show ${lot.description ? `${lot.name} ${lot.description}` : lot.name} items`);
     card.setAttribute("aria-pressed", String(selectedLot === lot.id));
     const lotName = document.createElement("strong");
     lotName.textContent = lot.description ? `${lot.name} · ${lot.description}` : lot.name;
-    const cardAmount = document.createElement("span");
-    cardAmount.className = "summary-amount";
-    cardAmount.textContent = `${formatMoney(lotUndeliveredAmount)} undelivered`;
-    const cardCount = document.createElement("span");
-    cardCount.className = "summary-qty";
-    cardCount.textContent = `${notFullyDelivered} item${notFullyDelivered === 1 ? "" : "s"} not fully delivered`;
-    card.append(lotName, cardAmount, cardCount);
+    const completion = document.createElement("span");
+    completion.className = "dashboard-lot-completion";
+    const progress = document.createElement("progress");
+    progress.className = "dashboard-progress";
+    progress.max = 100;
+    progress.setAttribute("aria-hidden", "true");
+    renderDeliveryCompletion(completion, progress, lotProposedAmount, lotUndeliveredAmount);
+    card.append(lotName, completion, progress);
     card.addEventListener("click", () => {
       lotFilter.value = lot.id;
       renderSummaryTable();
@@ -347,11 +368,19 @@ function renderSummaryTable() {
     cards.append(card);
 
     visibleRecordsByLot.set(lot.id, visibleRecords.filter(record => record.lot.id === lot.id));
-    for (const record of records) {
-      orderedAmount += record.orderedAmount;
-      deliveredAmount += record.totals.actualAmount;
-      undeliveredAmount += record.totals.undeliveredAmount;
-    }
+    orderedAmount += lotProposedAmount;
+    deliveredAmount += lotDeliveredAmount;
+    undeliveredAmount += lotUndeliveredAmount;
+  }
+
+  document.getElementById("dashboardProposed").textContent = formatMoney(orderedAmount);
+  document.getElementById("dashboardDelivered").textContent = formatMoney(deliveredAmount);
+  document.getElementById("dashboardUndelivered").textContent = formatMoney(undeliveredAmount);
+  renderDeliveryCompletion(document.getElementById("dashboardCompletion"),
+    document.getElementById("dashboardProgress"), orderedAmount, undeliveredAmount);
+  metrics.hidden = false;
+  if (activeView() === "overview") {
+    renderDashboardCharts(state.year, state.monthNumber, lotAmounts, orderedAmount, undeliveredAmount);
   }
 
   table.hidden = visibleRecords.length === 0;
@@ -398,6 +427,7 @@ function renderSummaryTable() {
       openItem.className = "summary-item-link";
       openItem.textContent = item.name || "Unnamed item";
       openItem.addEventListener("click", () => {
+        resetMatrixFilters();
         state.lotId = lot.id;
         state.overviewHighlightItemId = item.id;
         render();
@@ -427,11 +457,7 @@ function renderSummaryTable() {
       statusCell.className = "summary-status-cell";
       const statusBadge = document.createElement("span");
       statusBadge.className = `summary-status summary-status-${status}`;
-      statusBadge.textContent = status === "fully"
-        ? "Fully delivered"
-        : status === "partial"
-          ? `Partially delivered · ${formatQuantity(totals.undelivered)}${unit ? ` ${unit}` : ""} remaining · Last delivery: ${formatDate(totals.lastDeliveryDate)}`
-          : "Undelivered";
+      statusBadge.textContent = totals.overDelivered ? getDeliveryStatus(totals) : overviewRecordStatusText(record);
       statusCell.append(statusBadge);
       if (totals.overDelivered) {
         const overDeliveryNote = document.createElement("small");
@@ -524,9 +550,11 @@ function setSidebarOpen(open) {
   const sidebar = document.getElementById("sidebar");
   shell.classList.toggle("sidebar-open", open);
   toggle.setAttribute("aria-expanded", String(open));
-  sidebar.setAttribute("aria-hidden", String(
-    !open && window.matchMedia("(max-width: 1100px)").matches
-  ));
+  const overlay = window.matchMedia("(max-width: 1100px)").matches;
+  if (!open && overlay && sidebar.contains(document.activeElement)) toggle.focus();
+  sidebar.inert = overlay && !open;
+  sidebar.setAttribute("aria-hidden", String(sidebar.inert));
+  if (open && overlay) document.getElementById("sidebarCloseButton").focus();
 }
 
 function setupFreezeSetting(toggleId, className, storageKey) {
@@ -549,19 +577,7 @@ function setupFreezeSetting(toggleId, className, storageKey) {
   });
 }
 
-function syncPeriodTabs() {
-  const yearSelect = document.getElementById("yearSelect");
-  document.querySelectorAll(".year-tab").forEach(button => {
-    const selected = Number(button.dataset.year) === Number(yearSelect.value);
-    button.disabled = ![...yearSelect.options].some(option => Number(option.value) === Number(button.dataset.year));
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", String(selected));
-  });
-  document.querySelectorAll(".month-tab").forEach(button => {
-    const selected = Number(button.dataset.month) === Number(document.getElementById("monthSelect").value);
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", String(selected));
-  });
+function updateYearHeading() {
   document.getElementById("selectedYearHeading").textContent = String(state.year);
 }
 
@@ -710,6 +726,12 @@ async function initializeApp() {
   }
   if (!state.configurationError) setViewState("matrixViewState", "");
   render();
+  state.unsubscribeItemCatalog?.();
+  state.unsubscribeItemCatalog = subscribeToItemCatalog(namesByLot => {
+    if (!currentUser || !state.monthData) return;
+    state.itemCatalog = namesByLot;
+    renderItemChoices(state.lotId, activeLotData().items, namesByLot.get(state.lotId));
+  }, error => console.error("Unable to load saved item names", error));
   subscribeToCurrentContext();
   state.unsubscribeNotifications = subscribeToNotifications(notifications => {
     state.notifications = notifications;
@@ -747,12 +769,36 @@ function render() {
     lotId: state.lotId,
     units: state.units,
     year: state.year,
-    monthNumber: state.monthNumber
+    monthNumber: state.monthNumber,
+    savedItemNames: state.itemCatalog.get(state.lotId)
   });
-  const cardRows = [...document.querySelectorAll("#matrixBody tr[data-item-id]")];
-  state.matrixCardIndex = Math.min(state.matrixCardIndex, Math.max(0, cardRows.length - 1));
-  updateMatrixCardView();
+  applyMatrixFilters();
   renderCommentDecorations();
+}
+
+function applyMatrixFilters() {
+  const query = document.getElementById("matrixSearch").value.trim().toLocaleLowerCase();
+  const status = document.querySelector('#matrixStatusFilter input:checked').value;
+  const rows = [...document.querySelectorAll("#matrixBody tr[data-item-id]")];
+  const names = new Map(activeLotData().items.map(item => [item.id, String(item.name || "").toLocaleLowerCase()]));
+  let matches = 0;
+  for (const row of rows) {
+    const complete = ["Completed", "Overdelivered"].includes(row.dataset.deliveryStatus);
+    const matchesStatus = status === "all" || complete === (status === "complete");
+    row.hidden = !matchesStatus || !names.get(row.dataset.itemId)?.includes(query);
+    if (!row.hidden) matches += 1;
+  }
+  document.getElementById("matrixFilterStatus").textContent = query || status !== "all"
+    ? (matches ? `Showing ${matches} of ${rows.length} items. Totals cover the full lot.` : "No items match your search or filters.")
+    : "";
+  state.matrixCardIndex = Math.min(state.matrixCardIndex, Math.max(0, matches - 1));
+  updateMatrixCardView();
+}
+
+function resetMatrixFilters() {
+  document.getElementById("matrixSearch").value = "";
+  document.querySelector('#matrixStatusFilter input[value="all"]').checked = true;
+  state.matrixCardIndex = 0;
 }
 
 function selectLot(lotId) {
@@ -765,7 +811,7 @@ function selectLot(lotId) {
 
 function updateMatrixCardView() {
   const table = document.getElementById("matrixTable");
-  const rows = [...document.querySelectorAll("#matrixBody tr[data-item-id]")];
+  const rows = [...document.querySelectorAll("#matrixBody tr[data-item-id]:not([hidden])")];
   const cardMode = table?.classList.contains("card-mode");
   const navigation = document.getElementById("matrixCardNavigation");
   if (!navigation) return;
@@ -776,6 +822,15 @@ function updateMatrixCardView() {
     : "No records yet";
   document.getElementById("previousMatrixCard").disabled = state.matrixCardIndex <= 0;
   document.getElementById("nextMatrixCard").disabled = state.matrixCardIndex >= rows.length - 1;
+}
+
+function showMatrixCardFor(row) {
+  if (!row.closest(".matrix-table.card-mode")) return;
+  const rows = [...document.querySelectorAll("#matrixBody tr[data-item-id]:not([hidden])")];
+  const index = rows.indexOf(row);
+  if (index < 0) return;
+  state.matrixCardIndex = index;
+  updateMatrixCardView();
 }
 
 function setMatrixMode(mode) {
@@ -830,7 +885,7 @@ async function renderPeriodControls() {
     option.selected = index + 1 === state.monthNumber;
     monthSelect.append(option);
   });
-  syncPeriodTabs();
+  updateYearHeading();
 }
 
 function currentCellRef(element) {
@@ -1245,6 +1300,12 @@ function maybeOpenPendingNavigation() {
     && (element.dataset.commentCatchUpId || "") === pendingNavigation.catchUpId
   );
   if (!target) return;
+  const row = target.closest("tr[data-item-id]");
+  if (row?.hidden) {
+    resetMatrixFilters();
+    applyMatrixFilters();
+  }
+  if (row) showMatrixCardFor(row);
   const commentId = pendingNavigation.commentId;
   pendingNavigation = null;
   target.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
@@ -1259,11 +1320,13 @@ function activeLotData() {
 }
 
 function addItem() {
+  const choice = document.getElementById("matrixItemChoice");
+  const id = makeId();
   const beforeData = cloneMonthData(state.monthData);
   activeLotData().items.push({
-    id: makeId(),
+    id,
     unit: state.units[0],
-    name: "",
+    name: choice.value,
     unitPrice: 0,
     orderQty: 0,
     quantities: {},
@@ -1271,8 +1334,30 @@ function addItem() {
   });
   render();
   persist(beforeData).then(saved => {
-    if (saved) document.querySelector(".item-input")?.focus();
+    if (!saved || document.activeElement !== document.getElementById("addItemButton")) return;
+    const row = document.querySelector(`#matrixBody tr[data-item-id="${CSS.escape(id)}"]`);
+    if (!row) return;
+    if (row.hidden) {
+      resetMatrixFilters();
+      applyMatrixFilters();
+    }
+    showMatrixCardFor(row);
+    row.querySelector(".item-input")?.focus();
   });
+}
+
+function useSampleDeliveryDate() {
+  const existingDates = new Set(activeLotData().deliveryDates.map(entry => entry.date));
+  const days = new Date(Date.UTC(state.year, state.monthNumber, 0)).getUTCDate();
+  const date = Array.from({ length: days }, (_, index) =>
+    `${monthKey()}-${String(index + 1).padStart(2, "0")}`
+  ).find(value => !existingDates.has(value));
+  if (!date) {
+    showToast("Every date in this month is already in this lot.");
+    return;
+  }
+  document.getElementById("deliveryDateInput").value = date;
+  document.getElementById("addDateButton").focus();
 }
 
 function addDeliveryDate() {
@@ -1386,9 +1471,12 @@ function moveSpreadsheetFocus(event) {
     Enter: [1, 0]
   }[event.key];
   if (!direction) return;
-  const rowIndex = Number(event.target.dataset.rowIndex) + direction[0];
+  const rows = [...document.querySelectorAll("#matrixBody tr[data-item-id]:not([hidden])")];
+  const currentRow = event.target.closest("tr");
+  const targetRow = rows[rows.indexOf(currentRow) + direction[0]];
+  if (!targetRow || (currentRow !== targetRow && targetRow.closest(".card-mode"))) return;
   const columnIndex = Number(event.target.dataset.columnIndex) + direction[1];
-  const selector = `[data-row-index="${rowIndex}"][data-column-index="${columnIndex}"]`;
+  const selector = `#matrixBody tr[data-item-id="${CSS.escape(targetRow.dataset.itemId)}"]:not([hidden]) [data-column-index="${columnIndex}"]`;
   if (!document.querySelector(selector)) return;
   event.preventDefault();
   try {
@@ -1512,6 +1600,60 @@ async function populateExportYears() {
   }
 }
 
+function prepareLotReport() {
+  const lotSelect = document.getElementById("reportLot");
+  if (!lotSelect.options.length) {
+    const options = LOTS.map(lot => new Option([lot.name, lot.description].filter(Boolean).join(" – "), lot.id));
+    lotSelect.replaceChildren(...options);
+    lotSelect.value = state.lotId;
+  }
+  const from = document.getElementById("reportFrom");
+  const to = document.getElementById("reportTo");
+  if (!from.value) from.value = `${monthKey()}-01`;
+  if (!to.value) {
+    const lastDay = new Date(Date.UTC(state.year, state.monthNumber, 0)).getUTCDate();
+    to.value = `${monthKey()}-${lastDay}`;
+  }
+}
+
+async function submitLotReport(event) {
+  event.preventDefault();
+  const user = currentUser;
+  const form = event.currentTarget;
+  const fields = form.querySelector("fieldset");
+  const lot = LOTS.find(entry => entry.id === document.getElementById("reportLot").value);
+  const from = document.getElementById("reportFrom").value;
+  const to = document.getElementById("reportTo").value;
+  if (!lot || !from || !to || from > to) {
+    setViewState("exportViewState", "Select a lot and a start date on or before the end date.", "error");
+    return;
+  }
+  fields.disabled = true;
+  setViewState("exportViewState", "Loading lot report…");
+  try {
+    const lots = await getLotReportData(lot.id);
+    if (currentUser?.uid !== user?.uid || activeView() !== "export") return;
+    const rows = buildLotReport(lots, from, to);
+    if (!rows.length) {
+      setViewState("exportViewState", "No proposed or delivered quantities were recorded for that lot and date range.");
+      return;
+    }
+    const report = { lot, from, to, rows };
+    if (event.submitter?.value === "print") {
+      printLotReport(report);
+      setViewState("exportViewState", "Print report prepared.", "success");
+    } else {
+      downloadLotReport(report);
+      setViewState("exportViewState", "Lot report CSV downloaded.", "success");
+    }
+  } catch (error) {
+    console.error(error);
+    setViewState("exportViewState", "Unable to prepare the lot report. Try again.", "error");
+  } finally {
+    fields.disabled = false;
+  }
+}
+
 async function exportAllDataForSelection(format) {
   const selectedYear = document.getElementById("exportDataYear").value;
   const yearFilter = selectedYear === "all" ? null : Number(selectedYear);
@@ -1520,7 +1662,7 @@ async function exportAllDataForSelection(format) {
     getUnits(),
     getAllCommentsWithReplies(),
     getAllNotifications(),
-    getAuditLogs()
+    isAdminEmail(currentUser?.email) ? getAuditLogs() : Promise.resolve([])
   ]);
   const comments = yearFilter === null
     ? allComments
@@ -1569,6 +1711,8 @@ function showPublicScreen(showSignIn) {
 function showAuthMode(mode, message = "") {
   const isPending = mode === "pending";
   const authCopy = document.getElementById("authCopy");
+  document.getElementById("loginPassword").type = "password";
+  document.getElementById("showPasswordButton").setAttribute("aria-pressed", "false");
   showPublicScreen(true);
   document.getElementById("backToLandingButton").hidden = isPending;
   document.getElementById("emailLoginForm").hidden = mode !== "login";
@@ -1618,6 +1762,11 @@ async function activateApp(user, role) {
     document.getElementById("signedInEmail").textContent = profileName;
     document.getElementById("profileName").textContent = profileName;
     document.getElementById("profileEmail").textContent = email;
+    const profileRole = document.getElementById("profileRole");
+    profileRole.textContent = role === "admin"
+      ? "Administrator · Full access"
+      : "Member · Limited access";
+    profileRole.hidden = false;
     document.getElementById("profileLoginTime").textContent = user.metadata?.lastSignInTime
       ? `Signed in ${new Intl.DateTimeFormat("en-PH", {
         dateStyle: "medium",
@@ -1629,9 +1778,7 @@ async function activateApp(user, role) {
     profilePhoto.hidden = !user.photoURL;
     if (user.photoURL) profilePhoto.src = user.photoURL;
     else profilePhoto.removeAttribute("src");
-    document.getElementById("loginHistoryLink").hidden = role !== "admin";
-    document.getElementById("usersAccessLink").hidden = role !== "admin";
-    document.getElementById("auditLogLink").hidden = role !== "admin";
+    document.getElementById("adminNavigation").hidden = role !== "admin";
     document.querySelector(".app-shell").hidden = false;
     document.getElementById("landingScreen").hidden = true;
     document.getElementById("authScreen").hidden = true;
@@ -1701,6 +1848,7 @@ async function handleAuthState(user) {
   const generation = ++authStateGeneration;
   clearPendingAccessPoll();
   if (!user) {
+    resetDashboardCharts();
     const appShell = document.getElementById("appShell");
     const wasInWorkspace = !appShell.hidden;
     if (currentUser?.email) {
@@ -1710,6 +1858,9 @@ async function handleAuthState(user) {
     state.unsubscribeComments?.();
     state.unsubscribeMonth?.();
     state.unsubscribeNotifications?.();
+    state.unsubscribeItemCatalog?.();
+    state.unsubscribeItemCatalog = null;
+    state.itemCatalog.clear();
     state.unsubscribeReplies?.();
     state.unsubscribeComments = null;
     state.unsubscribeMonth = null;
@@ -1724,12 +1875,13 @@ async function handleAuthState(user) {
     document.getElementById("signedInEmail").textContent = "";
     document.getElementById("profileName").textContent = "Signed in";
     document.getElementById("profileEmail").textContent = "";
+    const profileRole = document.getElementById("profileRole");
+    profileRole.textContent = "";
+    profileRole.hidden = true;
     document.getElementById("profileLoginTime").textContent = "";
     document.getElementById("profilePhoto").hidden = true;
     document.getElementById("profilePhoto").removeAttribute("src");
-    document.getElementById("loginHistoryLink").hidden = true;
-    document.getElementById("usersAccessLink").hidden = true;
-    document.getElementById("auditLogLink").hidden = true;
+    document.getElementById("adminNavigation").hidden = true;
     setSidebarOpen(false);
     localStorage.removeItem(LOGIN_SESSION_KEY);
     if (messageAfterSignOut) {
@@ -1803,6 +1955,8 @@ function stopAppSubscriptions() {
   state.unsubscribeComments?.();
   state.unsubscribeMonth?.();
   state.unsubscribeNotifications?.();
+  state.unsubscribeItemCatalog?.();
+  state.unsubscribeItemCatalog = null;
   state.unsubscribeReplies?.();
   state.unsubscribeComments = null;
   state.unsubscribeMonth = null;
@@ -1855,7 +2009,7 @@ function setupEvents() {
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") setSidebarOpen(false);
   });
-  window.addEventListener("resize", () => setSidebarOpen(false));
+  window.matchMedia("(max-width: 1100px)").addEventListener("change", () => setSidebarOpen(false));
   setupFreezeSetting("freezeHeaderToggle", "header-frozen", FREEZE_HEADER_STORAGE_KEY);
   setupFreezeSetting("freezePanesToggle", "panes-frozen", FREEZE_PANES_STORAGE_KEY);
   document.getElementById("commentsPanelToggle").addEventListener("click", () => {
@@ -1864,27 +2018,22 @@ function setupEvents() {
   document.getElementById("closeCommentsPanelButton").addEventListener("click", () => {
     setActiveView("matrix", true);
   });
-  document.querySelectorAll(".year-tab").forEach(button => {
-    button.addEventListener("click", () => {
-      document.getElementById("yearSelect").value = button.dataset.year;
-      document.getElementById("yearSelect").dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  });
-  document.querySelectorAll(".month-tab").forEach(button => {
-    button.addEventListener("click", () => {
-      document.getElementById("monthSelect").value = button.dataset.month;
-      document.getElementById("monthSelect").dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  });
   document.querySelectorAll(".matrix-mode").forEach(button => {
     button.addEventListener("click", () => setMatrixMode(button.dataset.matrixMode));
   });
+  const onMatrixFilterChange = () => {
+    state.matrixCardIndex = 0;
+    applyMatrixFilters();
+  };
+  document.getElementById("matrixSearch").addEventListener("input", onMatrixFilterChange);
+  document.getElementById("matrixStatusFilter").addEventListener("change", onMatrixFilterChange);
+  if (window.matchMedia("(max-width: 760px)").matches) setMatrixMode("card");
   document.getElementById("previousMatrixCard").addEventListener("click", () => {
     state.matrixCardIndex = Math.max(0, state.matrixCardIndex - 1);
     updateMatrixCardView();
   });
   document.getElementById("nextMatrixCard").addEventListener("click", () => {
-    const count = document.querySelectorAll("#matrixBody tr[data-item-id]").length;
+    const count = document.querySelectorAll("#matrixBody tr[data-item-id]:not([hidden])").length;
     state.matrixCardIndex = Math.min(count - 1, state.matrixCardIndex + 1);
     updateMatrixCardView();
   });
@@ -2002,6 +2151,7 @@ function setupEvents() {
     }
   });
   document.getElementById("signOutButton").addEventListener("click", async () => {
+    if (!window.confirm("Are you sure you want to sign out?")) return;
     const user = currentUser;
     let logError = null;
     if (user?.email && localStorage.getItem(LOGIN_SESSION_KEY) === user.uid) {
@@ -2028,12 +2178,11 @@ function setupEvents() {
 
   document.getElementById("yearSelect").addEventListener("change", async event => {
     state.year = Number(event.currentTarget.value);
-    syncPeriodTabs();
+    updateYearHeading();
     await loadMonth();
   });
   document.getElementById("monthSelect").addEventListener("change", async event => {
     state.monthNumber = Number(event.currentTarget.value);
-    syncPeriodTabs();
     await loadMonth();
   });
   document.getElementById("addYearButton").addEventListener("click", () => {
@@ -2041,6 +2190,7 @@ function setupEvents() {
     document.getElementById("yearDialog").showModal();
   });
   document.getElementById("addItemButton").addEventListener("click", addItem);
+  document.getElementById("sampleDeliveryDateButton").addEventListener("click", useSampleDeliveryDate);
   document.getElementById("addDateButton").addEventListener("click", () => {
     try {
       addDeliveryDate();
@@ -2141,20 +2291,6 @@ function setupEvents() {
         year: state.year,
         monthNumber: state.monthNumber
       });
-      document.getElementById("exportCurrentLotButton").addEventListener("click", () => {
-        try {
-          exportCurrentLot({
-            monthData: state.monthData,
-            lotId: state.lotId,
-            year: state.year,
-            monthNumber: state.monthNumber
-          });
-          setViewState("exportViewState", "Current lot CSV exported.", "success");
-        } catch (error) {
-          setViewState("exportViewState", error instanceof Error ? error.message : "Unable to export the current lot.", "error");
-          handleError(error);
-        }
-      });
       showToast("CSV export downloaded.");
     } catch (error) {
       handleError(error);
@@ -2184,13 +2320,10 @@ function setupEvents() {
   document.getElementById("cancelExportDataButton").addEventListener("click", () =>
     document.getElementById("exportDataDialog").close()
   );
-  document.getElementById("printButton").addEventListener("click", () => {
-    setActiveView("matrix");
-    if (window.location.hash !== "#matrix") window.location.hash = "matrix";
-    window.print();
-  });
+  document.getElementById("lotReportForm").addEventListener("submit", submitLotReport);
   document.getElementById("configUnitForm").addEventListener("submit", async event => {
     event.preventDefault();
+    if (!isAdminEmail(currentUser?.email)) return;
     const input = document.getElementById("configNewUnit");
     try {
       setViewState("configViewState", "Saving unit…");
@@ -2208,6 +2341,7 @@ function setupEvents() {
   });
   document.getElementById("unitForm").addEventListener("submit", async event => {
     event.preventDefault();
+    if (!isAdminEmail(currentUser?.email)) return;
     const input = document.getElementById("newUnitInput");
     try {
       state.units = await addUnit(input.value);

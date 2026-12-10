@@ -22,7 +22,8 @@ service cloud.firestore {
     }
 
     match /members/{memberEmail} {
-      allow read: if isAdmin() || (request.auth != null && email() == memberEmail);
+      allow get: if isAdmin() || (signedIn() && email() == memberEmail);
+      allow list: if isAdmin();
 
       allow create: if signedIn()
         && email() == memberEmail
@@ -37,6 +38,27 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /approvalMail/{mailId} {
+      function matchesApproval(recipient) {
+        let member = /databases/$(database)/documents/members/$(recipient);
+        let approved = getAfter(member).data;
+        return get(member).data.status == 'pending'
+          && approved.status == 'approved'
+          && approved.approvalMailId == mailId
+          && approved.approvedBy == email()
+          && approved.approvedAt == request.time;
+      }
+
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['to', 'message'])
+        && request.resource.data.to is string
+        && request.resource.data.message == {
+          'subject': 'Your Sanctuary Center access request was approved',
+          'text': 'Your request to access the Sanctuary Center Foodstuff Delivery Monitoring System was approved. You can now sign in with the email address used to request access.'
+        }
+        && matchesApproval(request.resource.data.to);
+    }
+
     match /loginLogs/{id} {
       allow create: if signedIn()
         && request.resource.data.email == email()
@@ -46,7 +68,18 @@ service cloud.firestore {
     }
 
     match /config/units {
-      allow read, write: if canUseApp();
+      allow read: if canUseApp();
+      allow write: if isAdmin();
+    }
+
+    match /itemCatalog/{itemId} {
+      allow read: if canUseApp();
+      allow create, update: if canUseApp()
+        && request.resource.data.keys().hasOnly(['lotId', 'name'])
+        && request.resource.data.lotId in ['lot1', 'lot2', 'lot3', 'lot4', 'lot5', 'lot6']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 160;
     }
 
     match /matrices/{matrixId} {
@@ -112,7 +145,11 @@ service cloud.firestore {
     }
 
     match /auditLogs/{auditLogId} {
-      allow read, write: if canUseApp();
+      allow read: if isAdmin();
+      allow create: if canUseApp()
+        && request.resource.data.who == email()
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }

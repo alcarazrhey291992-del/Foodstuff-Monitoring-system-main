@@ -13,19 +13,52 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-  <main class="auth-screen" id="authScreen">
+  <main class="landing-screen" id="landingScreen" aria-labelledby="landingTitle">
+    <div class="landing-container">
+      <header class="landing-header">
+        <img src="./images/logo.png" alt="" width="52" height="52">
+        <div>
+          <strong>Sanctuary Center</strong>
+          <span>Department of Social Welfare and Development</span>
+        </div>
+      </header>
+      <div class="landing-content">
+        <section class="landing-hero">
+          <h1 id="landingTitle" tabindex="-1">Foodstuff Delivery Monitoring System</h1>
+          <p>Track foodstuff deliveries, review monthly totals, and coordinate follow-ups for Sanctuary Center.</p>
+          <button class="button landing-sign-in" id="openSignInButton" type="button">Sign In <span aria-hidden="true">&rarr;</span></button>
+        </section>
+        <section class="landing-features" aria-label="Workspace features">
+          <div>
+            <h2>Monthly Matrix</h2>
+            <p>Record deliveries and review quantities by item and date.</p>
+          </div>
+          <div>
+            <h2>Dashboard</h2>
+            <p>Review totals across delivery lots and export reports.</p>
+          </div>
+          <div>
+            <h2>Comments</h2>
+            <p>Discuss delivery records and follow up with your team.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <main class="auth-screen" id="authScreen" hidden>
     <section class="auth-card" aria-labelledby="authTitle">
+      <button class="auth-text-button auth-back-button" id="backToLandingButton" type="button"><span aria-hidden="true">&larr;</span> Back to home</button>
       <header class="auth-brand">
         <div class="auth-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3 20 6v5c0 4.5-3 8-8 10-5-2-8-5.5-8-10V6l8-3Z"/>
             <path d="m9 12 2 2 4-5"/>
-          </svg>X
+          </svg>
         </div>
         <p class="auth-brand-name">Sanctuary Center</p>
         <p class="auth-brand-description">Foodstuff Delivery Monitoring System</p>
       </header>
-      <h1 id="authTitle">Sign in to your account</h1>
+      <h1 id="authTitle" tabindex="-1">Sign in to your account</h1>
       <p class="auth-copy" id="authCopy" hidden></p>
       <form id="emailLoginForm">
         <label class="field-label" for="loginEmail">Email address</label>
@@ -87,44 +120,42 @@
         <div class="profile-copy">
           <strong id="profileName">Signed in</strong>
           <span id="profileEmail"></span>
+          <span class="profile-role" id="profileRole" hidden></span>
           <small id="profileLoginTime"></small>
         </div>
       </div>
-      <p class="nav-label">WORKSPACE</p>
-      <nav class="sidebar-nav" aria-label="Workspace views">
-        <a class="sidebar-link" href="#matrix" data-view-link="matrix"><span aria-hidden="true">▦</span> Monthly Matrix</a>
-        <a class="sidebar-link" href="#overview" data-view-link="overview"><span aria-hidden="true">▤</span> Monthly Overview / Summary</a>
-        <a class="sidebar-link" href="#comments" data-view-link="comments"><span aria-hidden="true">◉</span> Comments Center</a>
-        <a class="sidebar-link" href="#notifications" data-view-link="notifications"><span aria-hidden="true">♧</span> Notifications <span class="count-badge" id="sidebarNotificationBadge">0</span></a>
-        <a class="sidebar-link admin-nav-link" id="loginHistoryLink" href="#login-history" data-view-link="login-history" hidden><span aria-hidden="true">◷</span> Login History</a>
-        <a class="sidebar-link admin-nav-link" id="usersAccessLink" href="#users" data-view-link="users" hidden><span aria-hidden="true">♙</span> Users &amp; Access</a>
-        <a class="sidebar-link" href="#config" data-view-link="config"><span aria-hidden="true">⚙</span> Configuration (units)</a>
-        <a class="sidebar-link" href="#export" data-view-link="export"><span aria-hidden="true">⇩</span> Print / Export</a>
-        <a class="sidebar-link admin-nav-link" id="auditLogLink" href="#audit" data-view-link="audit" hidden><span aria-hidden="true">☷</span> Audit Log</a>
-      </nav>
-      <div class="sidebar-bottom">Department of Social Welfare and Development<br>Sanctuary Center</div>
+      <div class="sidebar-navigation">
+        <nav class="sidebar-nav" aria-labelledby="workspaceNavTitle">
+          <h2 class="nav-label" id="workspaceNavTitle">WORKSPACE</h2>
+          <a class="sidebar-link" href="#matrix" data-view-link="matrix"><span aria-hidden="true">▦</span> Monthly Matrix</a>
+          <a class="sidebar-link" href="#overview" data-view-link="overview"><span aria-hidden="true">▤</span> Dashboard</a>
+          <a class="sidebar-link" href="#comments" data-view-link="comments"><span aria-hidden="true">◉</span> Comments</a>
+          <a class="sidebar-link" href="#notifications" data-view-link="notifications"><span aria-hidden="true">♧</span> Notifications <span class="count-badge" id="sidebarNotificationBadge">0</span></a>
+          <a class="sidebar-link" href="#export" data-view-link="export"><span aria-hidden="true">⇩</span> Print &amp; Export</a>
+        </nav>
+        <nav class="sidebar-nav" id="adminNavigation" aria-labelledby="adminNavTitle" hidden>
+          <h2 class="nav-label" id="adminNavTitle">ADMINISTRATION</h2>
+          <a class="sidebar-link" href="#users" data-view-link="users"><span aria-hidden="true">♙</span> User Management</a>
+          <a class="sidebar-link" href="#login-history" data-view-link="login-history"><span aria-hidden="true">◷</span> Login History</a>
+          <a class="sidebar-link" href="#audit" data-view-link="audit"><span aria-hidden="true">☷</span> Activity Logs</a>
+          <a class="sidebar-link" href="#config" data-view-link="config"><span aria-hidden="true">⚙</span> Measurement Units</a>
+        </nav>
+      </div>
+      <div class="sidebar-bottom">
+        <button class="sign-out-link" id="signOutButton" type="button">Sign Out</button>
+        <p>Department of Social Welfare and Development<br>Sanctuary Center</p>
+      </div>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-button menu-toggle" id="menuToggleButton" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
-          <nav class="year-tabs" aria-label="Select year">
-            <button class="year-tab" type="button" data-year="2026">2026</button>
-            <button class="year-tab" type="button" data-year="2027">2027</button>
-            <button class="year-tab" type="button" data-year="2028">2028</button>
-            <button class="year-tab" type="button" data-year="2029">2029</button>
-            <button class="year-tab" type="button" data-year="2030">2030</button>
-            <button class="button button-top-add" id="addYearButton" type="button" aria-label="Add year">+</button>
-          </nav>
-          <select id="yearSelect" aria-label="Select year" hidden></select>
         </div>
         <div class="top-actions">
-          <button class="button button-export" id="exportButton" type="button">Export CSV</button>
           <button class="button button-notifications" id="commentsPanelToggle" type="button" aria-expanded="false">Notifications <span id="notificationButtonBadge" class="count-badge">0</span></button>
           <div class="account-controls">
             <span id="signedInEmail" class="account-email" aria-live="polite"></span>
-            <button class="sign-out-link" id="signOutButton" type="button">Sign Out</button>
             <label class="freeze-control" for="freezeHeaderToggle"><input id="freezeHeaderToggle" type="checkbox"> Freeze header</label>
             <label class="freeze-control" for="freezePanesToggle"><input id="freezePanesToggle" type="checkbox"> Freeze panes</label>
           </div>
@@ -143,21 +174,13 @@
         </div>
       </section>
 
-      <nav class="month-tabs" aria-label="Select month">
-        <button class="month-tab" type="button" data-month="1">January</button>
-        <button class="month-tab" type="button" data-month="2">February</button>
-        <button class="month-tab" type="button" data-month="3">March</button>
-        <button class="month-tab" type="button" data-month="4">April</button>
-        <button class="month-tab" type="button" data-month="5">May</button>
-        <button class="month-tab" type="button" data-month="6">June</button>
-        <button class="month-tab" type="button" data-month="7">July</button>
-        <button class="month-tab" type="button" data-month="8">August</button>
-        <button class="month-tab" type="button" data-month="9">September</button>
-        <button class="month-tab" type="button" data-month="10">October</button>
-        <button class="month-tab" type="button" data-month="11">November</button>
-        <button class="month-tab" type="button" data-month="12">December</button>
-      </nav>
-      <select id="monthSelect" aria-label="Select month" hidden></select>
+      <div class="workspace-period">
+        <label for="yearSelect">Year</label>
+        <select class="control" id="yearSelect"></select>
+        <button class="button button-top-add" id="addYearButton" type="button" aria-label="Add year">+</button>
+        <label for="monthSelect">Month</label>
+        <select class="control" id="monthSelect"></select>
+      </div>
 
       <section class="content-view matrix-view" data-app-view="matrix">
         <header class="view-titlebar">
@@ -176,6 +199,7 @@
               <p id="lotDescription"></p>
             </div>
             <div class="toolbar matrix-toolbar">
+              <button class="button button-export" id="exportButton" type="button">Export CSV</button>
               <button class="button button-light" id="copyPreviousButton" type="button">Copy previous month items</button>
             </div>
           </div>
@@ -189,11 +213,25 @@
               <div class="date-tools">
                 <label for="deliveryDateInput">New delivery date</label>
                 <input class="control" id="deliveryDateInput" type="date">
+                <button class="button button-light" id="sampleDeliveryDateButton" type="button">Use sample date</button>
                 <button class="button button-primary" id="addDateButton" type="button">+ Add date column</button>
+                <label for="matrixItemChoice">Item to add</label>
+                <select class="control" id="matrixItemChoice"></select>
                 <button class="button button-primary" id="addItemButton" type="button">+ Add item</button>
               </div>
             </div>
           </section>
+          <div class="matrix-filters">
+            <label class="visually-hidden" for="matrixSearch">Search food items</label>
+            <input class="control" id="matrixSearch" type="search" placeholder="Search food items…" autocomplete="off">
+            <fieldset id="matrixStatusFilter">
+              <legend class="visually-hidden">Delivery status</legend>
+              <label><input type="radio" name="matrixStatus" value="all" checked> All</label>
+              <label><input type="radio" name="matrixStatus" value="complete"> Complete</label>
+              <label><input type="radio" name="matrixStatus" value="incomplete"> Incomplete</label>
+            </fieldset>
+          </div>
+          <p class="matrix-filter-status" id="matrixFilterStatus" role="status"></p>
           <div class="matrix-card-controls" id="matrixCardControls">
             <div class="matrix-view-switch" role="group" aria-label="Matrix display mode">
               <button class="button button-light matrix-mode active" type="button" data-matrix-mode="table" aria-pressed="true">Table view</button>
@@ -224,11 +262,38 @@
         </header>
         <div class="section-heading overview-heading">
           <div>
-            <h2 id="summaryTitle">Monthly item delivery</h2>
+            <h2 id="summaryTitle">Delivery Monitoring Dashboard</h2>
             <p id="overviewPeriod"></p>
           </div>
         </div>
-        <div class="lot-summary-grid" id="lotSummary"></div>
+        <div id="dashboardMetrics" hidden>
+          <dl class="dashboard-metrics">
+            <div><dt>Total proposed amount</dt><dd id="dashboardProposed"></dd></div>
+            <div><dt>Delivered amount</dt><dd class="dashboard-delivered" id="dashboardDelivered"></dd></div>
+            <div><dt>Undelivered amount</dt><dd class="dashboard-undelivered" id="dashboardUndelivered"></dd></div>
+            <div>
+              <dt>Delivery completion by value</dt>
+              <dd class="dashboard-delivered" id="dashboardCompletion"></dd>
+              <progress class="dashboard-progress" id="dashboardProgress" max="100" value="0" aria-hidden="true"></progress>
+            </div>
+          </dl>
+          <section class="dashboard-lots" aria-labelledby="dashboardLotsTitle">
+            <h3 id="dashboardLotsTitle">Delivery completion by lot</h3>
+            <div class="lot-summary-grid" id="lotSummary"></div>
+          </section>
+          <section class="dashboard-charts" aria-label="Delivery charts">
+            <div>
+              <h3>Proposed vs. actual delivery amounts</h3>
+              <div class="dashboard-chart-canvas"><canvas id="dashboardAmountsChart" role="img" hidden></canvas></div>
+              <p id="dashboardAmountsChartStatus" role="status">Loading chart…</p>
+            </div>
+            <div>
+              <h3>Delivery completion trend</h3>
+              <div class="dashboard-chart-canvas"><canvas id="dashboardTrendChart" role="img" hidden></canvas></div>
+              <p id="dashboardTrendChartStatus" role="status">Loading monthly history…</p>
+            </div>
+          </section>
+        </div>
         <div class="overview-controls" aria-label="Filter and export overview">
           <div class="overview-status-filters" role="group" aria-label="Filter items by delivery status">
             <button class="button button-light active" type="button" data-overview-status="all" aria-pressed="true">All items</button>
@@ -316,14 +381,22 @@
       </section>
 
       <section class="content-view export-view" data-app-view="export" hidden>
-        <header class="view-titlebar"><h2>Print / Export</h2></header>
-        <p class="view-description">Export the selected lot or back up all workspace data.</p>
+        <header class="view-titlebar"><h2>Print &amp; Export</h2></header>
+        <p class="view-description">Choose a lot and date range for the delivery report.</p>
         <p id="exportViewState" class="view-state" role="status" aria-live="polite"></p>
-        <div class="export-actions">
-          <button class="button button-export" id="exportCurrentLotButton" type="button">Export current lot CSV</button>
-          <button class="button button-light" id="exportAllDataButton" type="button">Export all data</button>
-          <button class="button button-primary" id="printButton" type="button">Print / Save PDF</button>
-        </div>
+        <form id="lotReportForm">
+          <fieldset class="report-filters">
+            <legend class="visually-hidden">Lot report options</legend>
+            <label for="reportLot">Lot <select class="control" id="reportLot" required></select></label>
+            <label for="reportFrom">From <input class="control" type="date" id="reportFrom" required></label>
+            <label for="reportTo">To <input class="control" type="date" id="reportTo" required></label>
+            <div class="export-actions">
+              <button class="button button-export" type="submit" value="csv">Export CSV</button>
+              <button class="button button-export" type="submit" value="print">Print / Save PDF</button>
+            </div>
+          </fieldset>
+        </form>
+        <button class="button button-light" id="exportAllDataButton" type="button">Export all data</button>
       </section>
 
       <section class="content-view embedded-view admin-embedded-view" data-app-view="audit" hidden aria-label="Audit Log">
@@ -337,6 +410,8 @@
       <p class="storage-warning" role="note">This workspace syncs data and discussions through Firebase for authorized Google accounts. Do not enter sensitive or resident information.</p>
     </main>
   </div>
+
+  <section id="lotReportPrint" class="lot-report-print" aria-label="Lot delivery report" hidden></section>
 
   <dialog id="catchupDialog" class="dialog">
     <form id="catchupForm">

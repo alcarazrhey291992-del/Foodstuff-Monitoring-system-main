@@ -35,7 +35,7 @@ The Firebase project configured by `.firebaserc` is `sc-foodstuff-monitoring-sys
 - Add comments to a matrix cell with its plus marker or by right-clicking it. The signed-in Google email is used for comments, replies, and audit attribution.
 - Reply to, resolve, or reopen discussion threads. The Comments Center filters by year, month, lot, item, status, author, and unread state; it also supports direct replies and resolution actions and links to the relevant matrix cell.
 - Notifications for comments, replies, and status changes can be marked read individually or all at once. Comment and notification read state is stored per browser.
-- **Export CSV** downloads the active lot. **Export all data** downloads matrix data, units, comments and replies, notifications, and audit history as JSON or CSV for a selected year or all years.
+- **Export CSV** downloads the active lot. **Export all data** downloads matrix data, units, comments and replies, and notifications as JSON or CSV for a selected year or all years. Administrator exports also include audit history.
 - The Audit Log view can filter change history by date, author, and lot. Deleting a row retains its full previous item and delivery values in the history.
 
 ## Workspace views

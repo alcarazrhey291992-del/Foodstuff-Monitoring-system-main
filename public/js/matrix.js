@@ -30,8 +30,19 @@ export function getItemTotals(item, deliveryDates) {
   };
 }
 
-export function getRowStatus(item, deliveryDates) {
-  const totals = getItemTotals(item, deliveryDates);
+export function getDeliveryStatus({ proposed, actual }) {
+  if (actual > proposed) return "Overdelivered";
+  if (proposed === 0) return "Not Scheduled";
+  if (actual === 0) return "Pending";
+  if (actual < proposed) return "Partially Delivered";
+  return "Completed";
+}
+
+export function getDeliveryCompletion(proposedAmount, undeliveredAmount) {
+  return proposedAmount > 0 ? (1 - undeliveredAmount / proposedAmount) * 100 : null;
+}
+
+export function getRowStatus(totals) {
   if (totals.actual >= totals.proposed && totals.proposed > 0) return "fully";
   if (totals.actual > 0) return "partial";
   return "undelivered";
