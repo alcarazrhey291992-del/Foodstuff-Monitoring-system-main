@@ -16,16 +16,15 @@ import {
 import {
   auth,
   authReady,
-  changeSharedPassword,
   getMember,
-  hashPassword,
   isAdminEmail,
-  isPasswordRequired,
   LOGIN_SESSION_KEY,
   memberRefFor,
   normalizeEmail,
   onAuthStateChanged,
-  setPasswordRequired,
+  loginUser,
+  registerUser,
+  resetPassword,
   signInWithGoogle,
   signOutUser
 } from "./auth.js";
@@ -34,8 +33,7 @@ import {
   addDoc,
   collection,
   serverTimestamp,
-  setDoc,
-  updateDoc
+  setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   addComment,
@@ -69,7 +67,7 @@ const MONTHS = [
 ];
 const APP_VIEWS = new Set([
   "matrix", "overview", "comments", "notifications", "login-history",
-  "users", "config", "password", "export", "audit", "restricted"
+  "users", "config", "export", "audit", "restricted"
 ]);
 const FREEZE_HEADER_STORAGE_KEY = "foodstuff-freeze-header";
 const FREEZE_PANES_STORAGE_KEY = "foodstuff-freeze-panes";
@@ -120,9 +118,10 @@ let persistenceQueue = Promise.resolve();
 let latestSaveRequest = 0;
 let authStateGeneration = 0;
 let pendingAccessTimer = null;
-let pendingPasswordHash = "";
 let currentUser = null;
 let messageAfterSignOut = "";
+let registrationInProgress = false;
+let loginInProgress = false;
 
 function activeView() {
   const requested = window.location.hash.slice(1);
@@ -138,7 +137,7 @@ function setActiveView(view = activeView(), updateHash = false) {
       `${window.location.pathname}${window.location.search}#matrix`
     );
   }
-  const adminOnlyView = ["login-history", "users", "password", "audit"].includes(allowedView);
+  const adminOnlyView = ["login-history", "users", "audit"].includes(allowedView);
   const nextView = adminOnlyView && !isAdminEmail(currentUser?.email) ? "restricted" : allowedView;
   if (updateHash && window.location.hash !== `#${nextView}`) {
     window.location.hash = nextView;
@@ -168,7 +167,6 @@ function setActiveView(view = activeView(), updateHash = false) {
   setSidebarOpen(false);
   if (nextView === "config") renderConfigurationView();
   if (nextView === "overview") renderSummaryTable();
-  if (nextView === "password") setViewState("passwordViewState", "Set a password of at least 8 characters and confirm it.");
   if (nextView === "export") setViewState("exportViewState", "Choose an export action.");
   const viewTitles = {
     matrix: "Monthly Matrix",
@@ -178,7 +176,6 @@ function setActiveView(view = activeView(), updateHash = false) {
     "login-history": "Login History",
     users: "Users & Access",
     config: "Configuration",
-    password: "Change password",
     export: "Print / Export",
     audit: "Audit Log",
     restricted: "Access restricted"
@@ -1564,29 +1561,33 @@ function setAuthMessage(message) {
   document.getElementById("authMessage").textContent = message;
 }
 
-function showRequestAccess(message) {
-  document.getElementById("googleSignInButton").hidden = true;
-  document.getElementById("memberPasswordForm").hidden = true;
-  document.getElementById("requestAccessButton").hidden = false;
-  document.getElementById("requestAccessButton").disabled = false;
-  document.getElementById("authSignOutButton").hidden = false;
-  setAuthMessage(message);
+function showPublicScreen(showSignIn) {
+  document.getElementById("landingScreen").hidden = showSignIn;
+  document.getElementById("authScreen").hidden = !showSignIn;
 }
 
-function showPasswordForm(message) {
-  document.getElementById("requestAccessButton").hidden = true;
-  document.getElementById("googleSignInButton").hidden = true;
-  document.getElementById("memberPasswordForm").hidden = false;
-  document.getElementById("authSignOutButton").hidden = false;
-  document.getElementById("memberPasswordInput").value = "";
-  setAuthMessage(message);
-}
-
-function showGoogleSignIn(message = "") {
-  document.getElementById("requestAccessButton").hidden = true;
-  document.getElementById("googleSignInButton").hidden = false;
-  document.getElementById("memberPasswordForm").hidden = true;
-  document.getElementById("authSignOutButton").hidden = true;
+function showAuthMode(mode, message = "") {
+  const isPending = mode === "pending";
+  const authCopy = document.getElementById("authCopy");
+  showPublicScreen(true);
+  document.getElementById("backToLandingButton").hidden = isPending;
+  document.getElementById("emailLoginForm").hidden = mode !== "login";
+  document.getElementById("memberRegistrationForm").hidden = mode !== "register";
+  document.getElementById("passwordResetForm").hidden = mode !== "reset";
+  document.getElementById("googleSignInButton").hidden = mode !== "login";
+  document.getElementById("authSignOutButton").hidden = !isPending;
+  document.getElementById("authTitle").textContent = isPending ? "Request pending" : ({
+    login: "Sign in to your account",
+    register: "Request an account",
+    reset: "Reset your password"
+  }[mode] || "Sign in to your account");
+  authCopy.textContent = isPending
+    ? "Your email is verified. Workspace access will be available after an administrator approves your request."
+    : ({
+      register: "Create an account, verify your email, then sign in to submit your access request.",
+      reset: "Enter the email address associated with your account."
+    }[mode] || "");
+  authCopy.hidden = !authCopy.textContent;
   setAuthMessage(message);
 }
 
@@ -1610,21 +1611,6 @@ async function logEntryOnce(user, role) {
   localStorage.setItem(LOGIN_SESSION_KEY, user.uid);
 }
 
-async function loadGatePolicyToggle() {
-  const toggle = document.getElementById("requirePasswordToggle");
-  const stateLine = document.getElementById("gatePolicyState");
-  try {
-    toggle.checked = await isPasswordRequired();
-    toggle.disabled = false;
-    stateLine.textContent = toggle.checked
-      ? "Members must enter the shared password to request access and to sign in."
-      : "Members only need a verified Google account. Every request still needs administrator approval.";
-  } catch (error) {
-    handleError(error);
-    stateLine.textContent = "Unable to load this setting.";
-  }
-}
-
 async function activateApp(user, role) {
   try {
     const email = normalizeEmail(user.email);
@@ -1643,13 +1629,11 @@ async function activateApp(user, role) {
     profilePhoto.hidden = !user.photoURL;
     if (user.photoURL) profilePhoto.src = user.photoURL;
     else profilePhoto.removeAttribute("src");
-    document.getElementById("changeAppPasswordButton").hidden = role !== "admin";
     document.getElementById("loginHistoryLink").hidden = role !== "admin";
     document.getElementById("usersAccessLink").hidden = role !== "admin";
-    document.getElementById("sidebarChangePasswordButton").hidden = role !== "admin";
     document.getElementById("auditLogLink").hidden = role !== "admin";
-    if (role === "admin") loadGatePolicyToggle();
     document.querySelector(".app-shell").hidden = false;
+    document.getElementById("landingScreen").hidden = true;
     document.getElementById("authScreen").hidden = true;
     if (!window.location.hash) {
       window.history.replaceState(
@@ -1665,34 +1649,9 @@ async function activateApp(user, role) {
   } catch (error) {
     console.error(error?.code ?? "unknown", error?.message ?? String(error));
     document.querySelector(".app-shell").hidden = true;
-    document.getElementById("authScreen").hidden = false;
-    setAuthMessage("Unable to start the workspace. Check your connection and try again.");
-  }
-}
-
-function isPermissionDenied(error) {
-  return error?.code === "permission-denied" || error?.code === "firestore/permission-denied";
-}
-
-async function completeMemberEntry(user, passwordHash, reloadAfterUpdate = false) {
-  const email = normalizeEmail(user.email);
-  try {
-    await updateDoc(memberRefFor(email), { hash: passwordHash });
-    localStorage.setItem(`dswd-foodstuff-member-hash:${email}`, passwordHash);
-    pendingPasswordHash = "";
-    clearPendingAccessPoll();
-    if (reloadAfterUpdate) {
-      window.location.reload();
-      return;
-    }
-    await activateApp(user, "member");
-  } catch (error) {
-    if (isPermissionDenied(error)) {
-      showPasswordForm("Wrong password");
-      return;
-    }
-    handleError(error);
-    showPasswordForm("Unable to verify access. Please try again.");
+    showAuthMode("login", error?.code === "permission-denied"
+      ? "Firestore denied workspace access. Ask an administrator to check your account approval and the deployed Firestore rules."
+      : "Unable to start the workspace. Check your connection and try again.");
   }
 }
 
@@ -1701,18 +1660,13 @@ async function refreshPendingAccess(user) {
     const member = await getMember(user.email);
     if (!member) {
       clearPendingAccessPoll();
-      showPasswordForm("Your access request could not be found. Enter the shared password to try again.");
+      messageAfterSignOut = "Your access request could not be found. Please register again or contact an administrator.";
+      await signOutUser();
       return;
     }
     if (member.status === "approved") {
       clearPendingAccessPoll();
-      if (!(await isPasswordRequired())) {
-        window.location.reload();
-      } else if (pendingPasswordHash) {
-        await completeMemberEntry(user, pendingPasswordHash, true);
-      } else {
-        showPasswordForm("Access approved. Enter the shared password to continue.");
-      }
+      await activateApp(user, "member");
     } else if (member.status === "rejected" || member.status === "revoked") {
       clearPendingAccessPoll();
       messageAfterSignOut = "Access denied. Contact the administrator.";
@@ -1737,122 +1691,21 @@ function startPendingAccessPoll(user) {
   }, 30_000);
 }
 
-async function logAccessRequest(user) {
-  await addDoc(collection(db, "loginLogs"), {
-    email: normalizeEmail(user.email),
-    displayName: user.displayName || normalizeEmail(user.email),
-    event: "request",
-    at: serverTimestamp(),
-    device: navigator.userAgent
-  });
-}
-
-function waitingForApproval(user, passwordHash = "", message = "Waiting for administrator approval.") {
-  pendingPasswordHash = passwordHash;
-  document.getElementById("requestAccessButton").hidden = true;
-  document.getElementById("googleSignInButton").hidden = true;
-  document.getElementById("memberPasswordForm").hidden = true;
-  document.getElementById("authSignOutButton").hidden = false;
-  setAuthMessage(message);
+function waitingForApproval(user, message = "Waiting for administrator approval.") {
+  showAuthMode("pending", message);
   startPendingAccessPoll(user);
 }
 
-// Used only while the shared-password requirement is switched off.
-async function submitAccessRequest() {
-  if (!currentUser) return;
-  const user = currentUser;
-  const email = normalizeEmail(user.email);
-  const button = document.getElementById("requestAccessButton");
-  button.disabled = true;
-  try {
-    setAuthMessage("Sending request…");
-    if (await getMember(email)) {
-      await handleAuthState(user);
-      return;
-    }
-    try {
-      await setDoc(memberRefFor(email), {
-        email,
-        displayName: user.displayName || email,
-        photoURL: user.photoURL || "",
-        hash: "",
-        status: "pending",
-        requestedAt: serverTimestamp()
-      });
-    } catch (error) {
-      if (isPermissionDenied(error)) {
-        button.disabled = false;
-        setAuthMessage("The administrator changed the sign-in settings. Reload the page and try again.");
-        return;
-      }
-      throw error;
-    }
-    await logAccessRequest(user);
-    waitingForApproval(user, "", "Request sent. Waiting for administrator approval.");
-  } catch (error) {
-    button.disabled = false;
-    handleError(error);
-    setAuthMessage(error instanceof Error ? error.message : "Unable to send the request.");
-  }
-}
-
-async function submitMemberPassword(event) {
-  event.preventDefault();
-  if (!event.currentTarget.reportValidity() || !currentUser) return;
-  const user = currentUser;
-  const email = normalizeEmail(user.email);
-  const password = document.getElementById("memberPasswordInput").value;
-  try {
-    setAuthMessage("Checking shared password…");
-    const passwordHash = await hashPassword(password);
-    const member = await getMember(email);
-    if (!member) {
-      try {
-        await setDoc(memberRefFor(email), {
-          email,
-          displayName: user.displayName || email,
-          photoURL: user.photoURL || "",
-          hash: passwordHash,
-          status: "pending",
-          requestedAt: serverTimestamp()
-        });
-      } catch (error) {
-        if (isPermissionDenied(error)) {
-          setAuthMessage("Wrong password or the administrator has not set a password yet.");
-          return;
-        }
-        throw error;
-      }
-      await logAccessRequest(user);
-      waitingForApproval(user, passwordHash, "Request sent. Waiting for administrator approval.");
-      return;
-    }
-
-    if (member.status === "pending") {
-      waitingForApproval(user, passwordHash);
-      return;
-    }
-    if (member.status === "rejected" || member.status === "revoked") {
-      messageAfterSignOut = "Access denied. Contact the administrator.";
-      await signOutUser();
-      return;
-    }
-    if (member.status !== "approved") {
-      setAuthMessage("This account has an invalid access status. Contact the administrator.");
-      return;
-    }
-    await completeMemberEntry(user, passwordHash, true);
-  } catch (error) {
-    handleError(error);
-    setAuthMessage(error instanceof Error ? error.message : "Unable to check access.");
-  }
-}
-
 async function handleAuthState(user) {
+  if (registrationInProgress) return;
   const generation = ++authStateGeneration;
   clearPendingAccessPoll();
-  pendingPasswordHash = "";
   if (!user) {
+    const appShell = document.getElementById("appShell");
+    const wasInWorkspace = !appShell.hidden;
+    if (currentUser?.email) {
+      localStorage.removeItem(`dswd-foodstuff-member-hash:${normalizeEmail(currentUser.email)}`);
+    }
     currentUser = null;
     state.unsubscribeComments?.();
     state.unsubscribeMonth?.();
@@ -1867,29 +1720,32 @@ async function handleAuthState(user) {
     state.notifications = [];
     contextVersion += 1;
     document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
-    document.querySelector(".app-shell").hidden = true;
-    document.getElementById("authScreen").hidden = false;
+    appShell.hidden = true;
     document.getElementById("signedInEmail").textContent = "";
     document.getElementById("profileName").textContent = "Signed in";
     document.getElementById("profileEmail").textContent = "";
     document.getElementById("profileLoginTime").textContent = "";
     document.getElementById("profilePhoto").hidden = true;
     document.getElementById("profilePhoto").removeAttribute("src");
-    document.getElementById("changeAppPasswordButton").hidden = true;
     document.getElementById("loginHistoryLink").hidden = true;
     document.getElementById("usersAccessLink").hidden = true;
-    document.getElementById("sidebarChangePasswordButton").hidden = true;
     document.getElementById("auditLogLink").hidden = true;
     setSidebarOpen(false);
     localStorage.removeItem(LOGIN_SESSION_KEY);
-    showGoogleSignIn(messageAfterSignOut);
+    if (messageAfterSignOut) {
+      showAuthMode("login", messageAfterSignOut);
+    } else if (wasInWorkspace || !document.getElementById("authSignOutButton").hidden) {
+      showPublicScreen(false);
+      document.getElementById("landingTitle").focus();
+    }
     messageAfterSignOut = "";
     return;
   }
 
   currentUser = user;
   if (!user.email || user.emailVerified !== true) {
-    messageAfterSignOut = "Sign in with a verified Google account.";
+    if (loginInProgress && user.email) return;
+    messageAfterSignOut = "Please verify your email before signing in.";
     await signOutUser();
     return;
   }
@@ -1901,18 +1757,19 @@ async function handleAuthState(user) {
   }
 
   if (generation !== authStateGeneration) return;
-  document.getElementById("googleSignInButton").hidden = true;
-  document.getElementById("memberPasswordForm").hidden = true;
-  document.getElementById("requestAccessButton").hidden = true;
   setAuthMessage("Checking access…");
   try {
-    const [member, passwordRequired] = await Promise.all([getMember(email), isPasswordRequired()]);
+    const member = await getMember(email);
     if (generation !== authStateGeneration) return;
     if (!member) {
-      if (passwordRequired) {
-        showPasswordForm("Enter the shared workspace password to request access.");
-      } else {
-        showRequestAccess("Click Request access. An administrator will review your request.");
+      await setDoc(memberRefFor(email), {
+        email,
+        displayName: user.displayName || email,
+        status: "pending",
+        requestedAt: serverTimestamp()
+      });
+      if (generation === authStateGeneration) {
+        waitingForApproval(user, "Email verified. Your request is awaiting administrator approval.");
       }
       return;
     }
@@ -1927,26 +1784,18 @@ async function handleAuthState(user) {
     }
     if (member.status !== "approved") {
       messageAfterSignOut = "This account has an invalid access status. Contact the administrator.";
-      showGoogleSignIn("This account has an invalid access status. Contact the administrator.");
       await signOutUser();
       return;
     }
 
-    if (!passwordRequired) {
-      await activateApp(user, "member");
-      return;
-    }
-
-    const savedHash = localStorage.getItem(`dswd-foodstuff-member-hash:${email}`);
-    if (savedHash) {
-      await completeMemberEntry(user, savedHash);
-    } else {
-      showPasswordForm("Enter the shared workspace password to continue.");
-    }
+    await activateApp(user, "member");
   } catch (error) {
     if (generation !== authStateGeneration) return;
     console.error(error?.code ?? "unknown", error?.message ?? String(error));
-    showGoogleSignIn(error instanceof Error ? error.message : "Unable to check access.");
+    messageAfterSignOut = error?.code === "permission-denied"
+      ? "Firestore denied the membership check or access request. Ask an administrator to check the deployed Firestore rules."
+      : (error instanceof Error ? error.message : "Unable to check access.");
+    await signOutUser();
   }
 }
 
@@ -1963,6 +1812,14 @@ function stopAppSubscriptions() {
 }
 
 function setupEvents() {
+  document.getElementById("openSignInButton").addEventListener("click", () => {
+    showAuthMode("login", document.getElementById("authMessage").textContent);
+    document.getElementById("authTitle").focus();
+  });
+  document.getElementById("backToLandingButton").addEventListener("click", () => {
+    showPublicScreen(false);
+    document.getElementById("openSignInButton").focus();
+  });
   document.querySelectorAll("a[data-view-link]").forEach(link => {
     link.addEventListener("click", event => {
       event.preventDefault();
@@ -2050,7 +1907,91 @@ function setupEvents() {
       await signInWithGoogle();
     } catch (error) {
       console.error(error?.code ?? "unknown", error?.message ?? String(error));
+      if (error?.code === "auth/unauthorized-domain") {
+        const hostname = window.location.hostname;
+        setAuthMessage(hostname
+          ? `Google sign-in is unavailable on "${hostname}". Ask your Firebase administrator to add this hostname under Authentication → Settings → Authorized domains.`
+          : "Open this app through its hosted URL or a local web server to use Google sign-in.");
+        return;
+      }
       setAuthMessage(error instanceof Error ? error.message : "Google sign-in failed.");
+    }
+  });
+  document.getElementById("showRegistrationButton").addEventListener("click", () => {
+    document.getElementById("registerEmail").value = document.getElementById("loginEmail").value;
+    showAuthMode("register");
+  });
+  document.getElementById("showResetButton").addEventListener("click", () => {
+    document.getElementById("resetEmail").value = document.getElementById("loginEmail").value;
+    showAuthMode("reset");
+  });
+  document.getElementById("showLoginFromRegistrationButton").addEventListener("click", () => showAuthMode("login"));
+  document.getElementById("showLoginFromResetButton").addEventListener("click", () => showAuthMode("login"));
+  document.getElementById("showPasswordButton").addEventListener("click", event => {
+    const password = document.getElementById("loginPassword");
+    const showPassword = password.type === "password";
+    password.type = showPassword ? "text" : "password";
+    event.currentTarget.setAttribute("aria-pressed", String(showPassword));
+  });
+  document.getElementById("emailLoginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    loginInProgress = true;
+    setAuthMessage("Signing in…");
+    try {
+      await loginUser(
+        document.getElementById("loginEmail").value,
+        document.getElementById("loginPassword").value,
+        document.getElementById("rememberLogin").checked
+      );
+    } catch (error) {
+      console.error(error?.code ?? "unknown", error?.message ?? String(error));
+      setAuthMessage(error instanceof Error ? error.message : "Unable to sign in.");
+    } finally {
+      loginInProgress = false;
+    }
+  });
+  document.getElementById("memberRegistrationForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    registrationInProgress = true;
+    setAuthMessage("Creating your account…");
+    try {
+      await registerUser(
+        document.getElementById("registerEmail").value,
+        document.getElementById("registerPassword").value,
+        document.getElementById("registerFullName").value
+      );
+      form.reset();
+      showAuthMode("login", "Account created. Verify your email, then sign in to submit your access request.");
+    } catch (error) {
+      console.error(error?.code ?? "unknown", error?.message ?? String(error));
+      showAuthMode("register", error instanceof Error ? error.message : "Unable to create the account.");
+      if (auth.currentUser) {
+        try {
+          await signOutUser();
+        } catch (signOutError) {
+          handleError(signOutError);
+        }
+      }
+    } finally {
+      registrationInProgress = false;
+    }
+  });
+  document.getElementById("passwordResetForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const email = document.getElementById("resetEmail").value;
+    setAuthMessage("Sending password reset email…");
+    try {
+      await resetPassword(email);
+      setAuthMessage("If an account exists for that email, a password reset link has been sent.");
+    } catch (error) {
+      console.error(error?.code ?? "unknown", error?.message ?? String(error));
+      setAuthMessage(error instanceof Error ? error.message : "Unable to send the reset email.");
     }
   });
   document.getElementById("authSignOutButton").addEventListener("click", async () => {
@@ -2058,30 +1999,6 @@ function setupEvents() {
       await signOutUser();
     } catch (error) {
       handleError(error);
-    }
-  });
-  document.getElementById("memberPasswordForm").addEventListener("submit", submitMemberPassword);
-  document.getElementById("requestAccessButton").addEventListener("click", submitAccessRequest);
-  document.getElementById("requirePasswordToggle").addEventListener("change", async event => {
-    const toggle = event.currentTarget;
-    const stateLine = document.getElementById("gatePolicyState");
-    const wanted = toggle.checked;
-    if (!wanted && !window.confirm("Turn OFF the shared password? Anyone with a verified Google account will be able to send an access request. You still approve or reject each one.")) {
-      toggle.checked = true;
-      return;
-    }
-    toggle.disabled = true;
-    try {
-      await setPasswordRequired(currentUser.email, wanted);
-      stateLine.textContent = wanted
-        ? "Password required. Members approved while it was off will be asked for it once."
-        : "Password off. New requests only need a verified Google account and your approval.";
-    } catch (error) {
-      toggle.checked = !wanted;
-      stateLine.textContent = error instanceof Error ? error.message : "Unable to save this setting.";
-      handleError(error);
-    } finally {
-      toggle.disabled = false;
     }
   });
   document.getElementById("signOutButton").addEventListener("click", async () => {
@@ -2105,30 +2022,6 @@ function setupEvents() {
       await signOutUser();
       if (logError) handleError(logError);
     } catch (error) {
-      handleError(error);
-    }
-  });
-  document.getElementById("changePasswordForm").addEventListener("submit", async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const password = document.getElementById("newSharedPassword").value;
-    const confirmation = document.getElementById("confirmSharedPassword").value;
-    if (!form.reportValidity()) return;
-    if (password.length < 8) {
-      setViewState("passwordViewState", "Use a password with at least 8 characters.", "error");
-      return;
-    }
-    if (password !== confirmation) {
-      setViewState("passwordViewState", "The passwords do not match.", "error");
-      return;
-    }
-    try {
-      setViewState("passwordViewState", "Saving password…");
-      await changeSharedPassword(currentUser.email, password);
-      form.reset();
-      setViewState("passwordViewState", "Password changed. All non-admin members must enter it again.", "success");
-    } catch (error) {
-      setViewState("passwordViewState", error instanceof Error ? error.message : "Unable to change the password.", "error");
       handleError(error);
     }
   });
@@ -2342,17 +2235,17 @@ try {
     onAuthStateChanged(auth, user => {
       handleAuthState(user).catch(error => {
         console.error(error?.code ?? "unknown", error?.message ?? String(error));
-        showGoogleSignIn(error instanceof Error ? error.message : "Unable to check account access.");
+        showAuthMode("login", error instanceof Error ? error.message : "Unable to check account access.");
       });
     }, error => {
       console.error(error?.code ?? "unknown", error?.message ?? String(error));
-      showGoogleSignIn(error instanceof Error ? error.message : "Unable to initialize sign-in.");
+      showAuthMode("login", error instanceof Error ? error.message : "Unable to initialize sign-in.");
     });
   }).catch(error => {
     console.error(error?.code ?? "unknown", error?.message ?? String(error));
-    showGoogleSignIn(error instanceof Error ? error.message : "Unable to initialize sign-in.");
+    showAuthMode("login", error instanceof Error ? error.message : "Unable to initialize sign-in.");
   });
 } catch (error) {
   console.error(error?.code ?? "unknown", error?.message ?? String(error));
-  setAuthMessage(error instanceof Error ? error.message : "Unable to initialize the workspace.");
+  showAuthMode("login", error instanceof Error ? error.message : "Unable to initialize the workspace.");
 }

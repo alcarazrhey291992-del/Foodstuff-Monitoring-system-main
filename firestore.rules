@@ -6,18 +6,7 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
-    function gateHash() {
-      return get(/databases/$(database)/documents/config/gate).data.hash;
-    }
-
-    // Fails closed: the shared password is required unless an admin
-    // explicitly saved config/gatePolicy with required == false.
-    function gateRequired() {
-      return !exists(/databases/$(database)/documents/config/gatePolicy)
-        || get(/databases/$(database)/documents/config/gatePolicy).data.required != false;
-    }
-
-        function isAdmin() {
+    function isAdmin() {
       return signedIn()
         && email() in ['asanctuary171@gmail.com', 'sc.foncr@dswd.gov.ph', 'mmobileaseph@gmail.com'];
     }
@@ -25,46 +14,25 @@ service cloud.firestore {
     function isMember() {
       return signedIn()
         && exists(/databases/$(database)/documents/members/$(email()))
-        && get(/databases/$(database)/documents/members/$(email())).data.status == 'approved'
-        && (
-          !gateRequired()
-          || get(/databases/$(database)/documents/members/$(email())).data.hash == gateHash()
-        );
+        && get(/databases/$(database)/documents/members/$(email())).data.status == 'approved';
     }
 
     function canUseApp() {
       return isAdmin() || isMember();
     }
 
-    // Password hash: admins only
-    match /config/gate {
-      allow read, write: if isAdmin();
-    }
-
-    // Password on/off switch: any signed-in user can read it (the login
-    // screen needs it), only admins can change it.
-    match /config/gatePolicy {
-      allow read: if signedIn();
-      allow create, update: if isAdmin()
-        && request.resource.data.required is bool;
-      allow delete: if false;
-    }
-
     match /members/{memberEmail} {
-      allow read: if isAdmin() || (signedIn() && email() == memberEmail);
+      allow read: if isAdmin() || (request.auth != null && email() == memberEmail);
 
       allow create: if signedIn()
         && email() == memberEmail
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'status', 'requestedAt'])
+        && request.resource.data.email == memberEmail
+        && request.resource.data.displayName is string
         && request.resource.data.status == 'pending'
-        && request.resource.data.keys().hasOnly(
-          ['email', 'displayName', 'photoURL', 'hash', 'status', 'requestedAt'])
-        && (!gateRequired() || request.resource.data.hash == gateHash());
+        && request.resource.data.requestedAt == request.time;
 
-      allow update: if isAdmin()
-        || (signedIn() && email() == memberEmail
-            && request.resource.data.status == resource.data.status
-            && request.resource.data.hash == gateHash()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hash', 'lastLogin']));
+      allow update: if isAdmin();
 
       allow delete: if isAdmin();
     }

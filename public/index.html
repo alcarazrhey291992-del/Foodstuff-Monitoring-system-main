@@ -15,19 +15,58 @@
 <body>
   <main class="auth-screen" id="authScreen">
     <section class="auth-card" aria-labelledby="authTitle">
-      <img class="auth-logo" src="./images/logo.png" alt="Sanctuary Center logo">
-      <p class="eyebrow auth-eyebrow">SECURE WORKSPACE</p>
-      <h1 id="authTitle">Sign in to continue</h1>
-      <p class="auth-copy">Sign in with your Google account to continue.</p>
-      <button class="button button-primary auth-button" id="googleSignInButton" type="button">Sign in with Google</button>
-      <form id="memberPasswordForm" hidden>
-        <label class="field-label" for="memberPasswordInput">Shared workspace password</label>
-        <input class="control full-control" id="memberPasswordInput" type="password" autocomplete="current-password" required>
-        <button class="button button-primary auth-button" type="submit">Continue</button>
+      <header class="auth-brand">
+        <div class="auth-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 20 6v5c0 4.5-3 8-8 10-5-2-8-5.5-8-10V6l8-3Z"/>
+            <path d="m9 12 2 2 4-5"/>
+          </svg>X
+        </div>
+        <p class="auth-brand-name">Sanctuary Center</p>
+        <p class="auth-brand-description">Foodstuff Delivery Monitoring System</p>
+      </header>
+      <h1 id="authTitle">Sign in to your account</h1>
+      <p class="auth-copy" id="authCopy" hidden></p>
+      <form id="emailLoginForm">
+        <label class="field-label" for="loginEmail">Email address</label>
+        <input class="control full-control" id="loginEmail" type="email" autocomplete="username" placeholder="Enter your email address" required>
+        <label class="field-label" for="loginPassword">Password</label>
+        <div class="auth-password">
+          <input class="control full-control" id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+          <button class="auth-password-toggle" id="showPasswordButton" type="button" aria-label="Show password" aria-pressed="false" aria-controls="loginPassword">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/>
+              <circle cx="12" cy="12" r="2.5"/>
+            </svg>
+          </button>
+        </div>
+        <div class="auth-options">
+          <label class="auth-remember"><input id="rememberLogin" type="checkbox"> Remember me</label>
+          <button class="auth-text-button" id="showResetButton" type="button">Forgot password?</button>
+        </div>
+        <button class="button button-primary auth-button" type="submit">Sign In</button>
+        <p class="auth-request">Don't have an account? <button class="auth-text-button" id="showRegistrationButton" type="button">Request Access</button></p>
       </form>
-      <button class="button button-primary auth-button" id="requestAccessButton" type="button" hidden>Request access</button>
+      <form id="memberRegistrationForm" hidden>
+        <label class="field-label" for="registerFullName">Full name</label>
+        <input class="control full-control" id="registerFullName" type="text" autocomplete="name" maxlength="120" required>
+        <label class="field-label" for="registerEmail">Email</label>
+        <input class="control full-control" id="registerEmail" type="email" autocomplete="email" required>
+        <label class="field-label" for="registerPassword">Password</label>
+        <input class="control full-control" id="registerPassword" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="button button-primary auth-button" type="submit">Request an account</button>
+        <button class="auth-text-button" id="showLoginFromRegistrationButton" type="button">Back to sign in</button>
+      </form>
+      <form id="passwordResetForm" hidden>
+        <label class="field-label" for="resetEmail">Email</label>
+        <input class="control full-control" id="resetEmail" type="email" autocomplete="email" required>
+        <button class="button button-primary auth-button" type="submit">Send reset email</button>
+        <button class="auth-text-button" id="showLoginFromResetButton" type="button">Back to sign in</button>
+      </form>
+      <button class="auth-text-button auth-google-button" id="googleSignInButton" type="button">Google sign-in (existing accounts)</button>
       <button class="button button-light auth-button" id="authSignOutButton" type="button" hidden>Sign out</button>
       <p class="auth-error" id="authMessage" role="status" aria-live="polite"></p>
+      <footer class="auth-footer">Department of Social Welfare and Development</footer>
     </section>
   </main>
   <div class="app-shell" id="appShell" hidden>
@@ -60,7 +99,6 @@
         <a class="sidebar-link admin-nav-link" id="loginHistoryLink" href="#login-history" data-view-link="login-history" hidden><span aria-hidden="true">◷</span> Login History</a>
         <a class="sidebar-link admin-nav-link" id="usersAccessLink" href="#users" data-view-link="users" hidden><span aria-hidden="true">♙</span> Users &amp; Access</a>
         <a class="sidebar-link" href="#config" data-view-link="config"><span aria-hidden="true">⚙</span> Configuration (units)</a>
-        <a class="sidebar-link admin-nav-link" id="sidebarChangePasswordButton" href="#password" data-view-link="password" hidden><span aria-hidden="true">⌑</span> Change password</a>
         <a class="sidebar-link" href="#export" data-view-link="export"><span aria-hidden="true">⇩</span> Print / Export</a>
         <a class="sidebar-link admin-nav-link" id="auditLogLink" href="#audit" data-view-link="audit" hidden><span aria-hidden="true">☷</span> Audit Log</a>
       </nav>
@@ -86,7 +124,6 @@
           <button class="button button-notifications" id="commentsPanelToggle" type="button" aria-expanded="false">Notifications <span id="notificationButtonBadge" class="count-badge">0</span></button>
           <div class="account-controls">
             <span id="signedInEmail" class="account-email" aria-live="polite"></span>
-            <button class="button button-light" id="changeAppPasswordButton" type="button" hidden>Change password</button>
             <button class="sign-out-link" id="signOutButton" type="button">Sign Out</button>
             <label class="freeze-control" for="freezeHeaderToggle"><input id="freezeHeaderToggle" type="checkbox"> Freeze header</label>
             <label class="freeze-control" for="freezePanesToggle"><input id="freezePanesToggle" type="checkbox"> Freeze panes</label>
@@ -276,27 +313,6 @@
         <ul class="unit-list configuration-unit-list" id="configurationUnits"></ul>
         <h3 class="configuration-subtitle">Foodstuff lots</h3>
         <ul class="configuration-lots" id="configurationLots"></ul>
-      </section>
-
-      <section class="content-view password-view" data-app-view="password" hidden>
-        <header class="view-titlebar"><h2>Change shared password</h2></header>
-        <p class="view-description">All non-admin members will need to enter the new password again.</p>
-        <p id="passwordViewState" class="view-state" role="status" aria-live="polite"></p>
-        <section class="admin-panel" aria-labelledby="gatePolicyTitle">
-          <h3 id="gatePolicyTitle">Member password requirement</h3>
-          <label class="filter-checkbox">
-            <input id="requirePasswordToggle" type="checkbox" checked disabled>
-            Require the shared password for non-admin members
-          </label>
-          <p id="gatePolicyState" class="view-state" role="status" aria-live="polite">Loading setting…</p>
-        </section>
-        <form id="changePasswordForm" class="password-form">
-          <label class="field-label" for="newSharedPassword">New password</label>
-          <input class="control" id="newSharedPassword" type="password" minlength="8" autocomplete="new-password" required>
-          <label class="field-label" for="confirmSharedPassword">Confirm new password</label>
-          <input class="control" id="confirmSharedPassword" type="password" minlength="8" autocomplete="new-password" required>
-          <button class="button button-primary" type="submit">Save password</button>
-        </form>
       </section>
 
       <section class="content-view export-view" data-app-view="export" hidden>
