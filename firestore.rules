@@ -86,7 +86,16 @@ service cloud.firestore {
       allow read, write: if canUseApp();
 
       match /items/{itemId} {
-        allow read, write: if canUseApp();
+        function hasItemName() {
+          return request.resource.data.name is string
+            && request.resource.data.name.size() <= 160
+            && request.resource.data.name.matches('.*[^[:space:]].*');
+        }
+
+        allow read, delete: if canUseApp();
+        allow create: if canUseApp() && hasItemName();
+        allow update: if canUseApp()
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || hasItemName());
       }
       match /deliveryDates/{dateId} {
         allow read, write: if canUseApp();

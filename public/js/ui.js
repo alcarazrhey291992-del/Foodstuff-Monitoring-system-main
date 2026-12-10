@@ -165,10 +165,19 @@ function createRow(item, rowIndex, lotData, units) {
 
   const nameCell = makeCell();
   nameCell.className = "sticky-item";
-  nameCell.append(makeInput({
+  const nameInput = makeInput({
     value: item.name, className: "item-input", rowIndex, columnIndex: 1, field: "name",
     label: "Item name", maxLength: 160
-  }));
+  });
+  nameInput.required = true;
+  nameCell.append(nameInput);
+  if (!String(item.name ?? "").trim()) {
+    const warning = textElement("span", "Item name is required.", "matrix-item-error");
+    warning.id = `item-name-error-${item.id}`;
+    nameInput.setAttribute("aria-invalid", "true");
+    nameInput.setAttribute("aria-describedby", warning.id);
+    nameCell.append(warning);
+  }
   const history = document.createElement("ul");
   history.className = "item-history";
   history.setAttribute("aria-label", "Catch-up delivery history");

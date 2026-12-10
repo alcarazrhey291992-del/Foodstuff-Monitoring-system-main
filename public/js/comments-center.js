@@ -21,14 +21,17 @@ const MONTH_NAMES = [
 
 let comments = [];
 const filters = {
-  year: document.getElementById("filterYear"),
-  month: document.getElementById("filterMonth"),
+  from: document.getElementById("filterFrom"),
+  to: document.getElementById("filterTo"),
   lot: document.getElementById("filterLot"),
   item: document.getElementById("filterItem"),
   status: document.getElementById("filterStatus"),
   author: document.getElementById("filterAuthor"),
   unread: document.getElementById("filterUnread")
 };
+const commentDayFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit"
+});
 
 function populateFilter(select, values, labelForValue = value => value) {
   const firstOption = select.options[0];
@@ -46,8 +49,6 @@ function populateFilters() {
   const selectedValues = Object.fromEntries(
     selectFilters.map(([name, select]) => [name, select.value])
   );
-  const years = [...new Set(comments.map(comment => comment.year).filter(Number.isFinite))].sort((a, b) => b - a);
-  const months = [...new Set(comments.map(comment => comment.month).filter(Number.isFinite))].sort((a, b) => a - b);
   const lots = [...new Set(comments.map(comment => comment.lotId).filter(Boolean))];
   const items = [...new Map(comments
     .filter(comment => comment.cellRef?.itemId)
@@ -58,8 +59,6 @@ function populateFilters() {
   const authors = [...new Set(comments.map(comment => comment.authorName).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b));
 
-  populateFilter(filters.year, years);
-  populateFilter(filters.month, months, value => MONTH_NAMES[value - 1] || String(value));
   populateFilter(filters.lot, lots, value => LOTS.find(lot => lot.id === value)?.name || value);
   const itemOption = filters.item.options[0];
   filters.item.replaceChildren(itemOption);
@@ -77,17 +76,26 @@ function populateFilters() {
   }
 }
 
-function filteredComments() {
+function commentDay(value) {
+  const date = value?.toDate ? value.toDate() : value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const parts = commentDayFormat.formatToParts(date);
+  const part = type => parts.find(entry => entry.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function filteredComments(from, to) {
   const readIds = getReadCommentIds();
-  return comments.filter(comment => (
-    (!filters.year.value || String(comment.year) === filters.year.value)
-    && (!filters.month.value || String(comment.month) === filters.month.value)
-    && (!filters.lot.value || comment.lotId === filters.lot.value)
-    && (!filters.item.value || comment.cellRef?.itemId === filters.item.value)
-    && (!filters.status.value || comment.status === filters.status.value)
-    && (!filters.author.value || comment.authorName === filters.author.value)
-    && (!filters.unread.checked || !readIds.has(comment.id))
-  ));
+  return comments.filter(comment => {
+    const day = from || to ? commentDay(comment.createdAt) : "";
+    return (!from || (day && day >= from))
+      && (!to || (day && day <= to))
+      && (!filters.lot.value || comment.lotId === filters.lot.value)
+      && (!filters.item.value || comment.cellRef?.itemId === filters.item.value)
+      && (!filters.status.value || comment.status === filters.status.value)
+      && (!filters.author.value || comment.authorName === filters.author.value)
+      && (!filters.unread.checked || !readIds.has(comment.id));
+  });
 }
 
 function groupName(comment) {
@@ -181,11 +189,17 @@ async function removeComment(comment) {
 }
 
 function render() {
-  const readIds = getReadCommentIds();
-  const visible = filteredComments();
   const results = document.getElementById("commentsCenterResults");
   const status = document.getElementById("commentsCenterStatus");
   results.replaceChildren();
+  const from = filters.from.value;
+  const to = filters.to.value;
+  if (from && to && from > to) {
+    status.textContent = "The start date must be on or before the end date.";
+    return;
+  }
+  const readIds = getReadCommentIds();
+  const visible = filteredComments(from, to);
   status.textContent = visible.length
     ? `${visible.length} comment${visible.length === 1 ? "" : "s"}`
     : comments.length

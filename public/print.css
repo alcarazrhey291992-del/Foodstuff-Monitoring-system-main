@@ -16,23 +16,23 @@
   .sidebar, .sidebar-scrim, .topbar, .workspace-period, .toolbar, .date-tools, .matrix-hint, .matrix-card-controls, .view-titlebar, .storage-warning, .dialog, .toast, .lot-tabs, .view-subtabs, .notifications-view, .embedded-view, .configuration-view, .export-view { display: none !important; }
   .content-view:not(.matrix-view) { display: none !important; }
   .matrix-view { display: block !important; }
-  .app-shell.overview-print .content-view[data-app-view="overview"] { display: block !important; margin: 0; padding: 0; border: 0; }
-  .app-shell.overview-print .matrix-view { display: none !important; }
-  .app-shell.overview-print .overview-controls, .app-shell.overview-print .lot-summary-grid, .app-shell.overview-print .dashboard-charts { display: none !important; }
-  .app-shell.overview-print .overview-empty { border: 0; padding: 8px 0; }
-  .app-shell.overview-print .summary-table-scroll { max-height: none; overflow: visible; margin-top: 8px; }
-  .app-shell.overview-print .summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 6.5pt; }
-  .app-shell.overview-print .summary-table thead { display: table-header-group; }
-  .app-shell.overview-print .summary-table thead th:nth-child(1) { width: 17%; }
-  .app-shell.overview-print .summary-table thead th:nth-child(2) { width: 6%; }
-  .app-shell.overview-print .summary-table thead th:nth-child(3) { width: 8%; }
-  .app-shell.overview-print .summary-table thead th:nth-child(4),
-  .app-shell.overview-print .summary-table thead th:nth-child(5),
-  .app-shell.overview-print .summary-table thead th:nth-child(7) { width: 9%; }
-  .app-shell.overview-print .summary-table thead th:nth-child(6),
-  .app-shell.overview-print .summary-table thead th:nth-child(8) { width: 10%; }
-  .app-shell.overview-print .summary-table thead th:nth-child(9) { width: 22%; }
-  .app-shell.overview-print .summary-table th, .app-shell.overview-print .summary-table td {
+  .app-shell.catchup-summary-print .content-view[data-app-view="catch-up-logs"] { display: block !important; margin: 0; padding: 0; border: 0; }
+  .app-shell.catchup-summary-print .matrix-view { display: none !important; }
+  .app-shell.catchup-summary-print .overview-controls, .app-shell.catchup-summary-print .catchup-logs-description, .app-shell.catchup-summary-print #catchupLogsStatus, .app-shell.catchup-summary-print #catchupLogsTable { display: none !important; }
+  .app-shell.catchup-summary-print .overview-empty { border: 0; padding: 8px 0; }
+  .app-shell.catchup-summary-print .summary-table-scroll { max-height: none; overflow: visible; margin-top: 8px; }
+  .app-shell.catchup-summary-print .summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 6.5pt; }
+  .app-shell.catchup-summary-print .summary-table thead { display: table-header-group; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(1) { width: 17%; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(2) { width: 6%; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(3) { width: 8%; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(4),
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(5),
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(7) { width: 9%; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(6),
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(8) { width: 10%; }
+  .app-shell.catchup-summary-print .summary-table thead th:nth-child(9) { width: 22%; }
+  .app-shell.catchup-summary-print .summary-table th, .app-shell.catchup-summary-print .summary-table td {
     min-width: 0 !important;
     padding: 3px;
     border: 1px solid var(--print-border);
@@ -41,14 +41,14 @@
     font-size: 6.5pt;
     overflow-wrap: anywhere;
   }
-  .app-shell.overview-print .summary-table .summary-lot-heading th,
-  .app-shell.overview-print .summary-table .summary-lot-subtotal th,
-  .app-shell.overview-print .summary-table .summary-lot-subtotal td,
-  .app-shell.overview-print .summary-table tfoot th,
-  .app-shell.overview-print .summary-table tfoot td { background: #e8f0fa !important; }
-  .app-shell.overview-print .summary-status { padding: 0; color: var(--print-ink); background: transparent; }
-  .app-shell.overview-print .summary-item-link { min-height: 0; color: var(--print-ink); text-decoration: none; }
-  .app-shell.overview-print .summary-table tr { break-inside: avoid; }
+  .app-shell.catchup-summary-print .summary-table .summary-lot-heading th,
+  .app-shell.catchup-summary-print .summary-table .summary-lot-subtotal th,
+  .app-shell.catchup-summary-print .summary-table .summary-lot-subtotal td,
+  .app-shell.catchup-summary-print .summary-table tfoot th,
+  .app-shell.catchup-summary-print .summary-table tfoot td { background: #e8f0fa !important; }
+  .app-shell.catchup-summary-print .summary-status { padding: 0; color: var(--print-ink); background: transparent; }
+  .app-shell.catchup-summary-print .summary-item-link { min-height: 0; color: var(--print-ink); text-decoration: none; }
+  .app-shell.catchup-summary-print .summary-table tr { break-inside: avoid; }
   .cell-comment-trigger { display: none !important; }
   .audit-page-header, .audit-filters { display: none !important; }
   .comment-open > .cell-comment-trigger, .comment-resolved > .cell-comment-trigger {

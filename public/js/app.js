@@ -69,7 +69,7 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December"
 ];
 const APP_VIEWS = new Set([
-  "matrix", "overview", "comments", "notifications", "login-history",
+  "matrix", "overview", "catch-up-logs", "comments", "notifications", "login-history",
   "users", "config", "export", "audit", "restricted"
 ]);
 const FREEZE_HEADER_STORAGE_KEY = "foodstuff-freeze-header";
@@ -152,7 +152,10 @@ function setActiveView(view = activeView(), updateHash = false) {
   document.querySelectorAll("[data-app-view]").forEach(section => {
     section.hidden = section.dataset.appView !== nextView;
   });
-  document.getElementById("appShell").classList.toggle("overview-print", nextView === "overview");
+  document.getElementById("appShell").classList.toggle("catchup-summary-print", nextView === "catch-up-logs");
+  const hideWorkspacePeriod = ["audit", "comments", "users", "login-history", "config", "export"].includes(nextView);
+  document.getElementById("workspacePeriod").hidden = hideWorkspacePeriod;
+  document.getElementById("selectedYearHeading").hidden = hideWorkspacePeriod;
   if (nextView === "matrix") highlightOverviewItemInMatrix();
   document.querySelectorAll("[data-view-link]").forEach(link => {
     const selected = link.dataset.viewLink === nextView;
@@ -172,17 +175,19 @@ function setActiveView(view = activeView(), updateHash = false) {
   setSidebarOpen(false);
   if (nextView === "config") renderConfigurationView();
   if (nextView === "overview") renderSummaryTable();
+  if (nextView === "catch-up-logs") renderCatchupLogs();
   if (nextView === "export") prepareLotReport();
   const viewTitles = {
     matrix: "Monthly Matrix",
-    overview: "Monthly Overview / Summary",
+    overview: "Dashboard",
+    "catch-up-logs": "Catch-up Logs and Delivery Summary",
     comments: "Comments Center",
     notifications: "Notifications",
     "login-history": "Login History",
     users: "Users & Access",
     config: "Configuration",
     export: "Print / Export",
-    audit: "Audit Log",
+    audit: "Activity Logs",
     restricted: "Access restricted"
   };
   document.title = `${viewTitles[nextView] || "Foodstuff Delivery Monitoring"} · DSWD Sanctuary Center`;
@@ -359,6 +364,8 @@ function renderSummaryTable() {
     card.append(lotName, completion, progress);
     card.addEventListener("click", () => {
       lotFilter.value = lot.id;
+      window.location.hash = "catch-up-logs";
+      setActiveView();
       renderSummaryTable();
       const target = table.hidden
         ? emptyState
@@ -665,7 +672,7 @@ function handleError(error) {
   showToast(error instanceof Error ? error.message : "Something went wrong. Please try again.");
 }
 
-async function persist(beforeData) {
+async function persist(beforeData, onSaveError) {
   const key = monthKey();
   let authorName;
   try {
@@ -674,6 +681,7 @@ async function persist(beforeData) {
     state.monthData = beforeData;
     render();
     handleError(error);
+    onSaveError?.(error);
     return false;
   }
 
@@ -698,6 +706,7 @@ async function persist(beforeData) {
       render();
     }
     handleError(error);
+    onSaveError?.(error);
     return false;
   }
 }
@@ -764,6 +773,7 @@ function render() {
     subscribeToCurrentContext();
   });
   renderSummaryTable();
+  if (activeView() === "catch-up-logs") renderCatchupLogs();
   renderMatrix({
     monthData: state.monthData,
     lotId: state.lotId,
@@ -774,6 +784,46 @@ function render() {
   });
   applyMatrixFilters();
   renderCommentDecorations();
+}
+
+function renderCatchupLogs() {
+  const table = document.getElementById("catchupLogsTable");
+  const body = document.getElementById("catchupLogsRows");
+  body.replaceChildren();
+  table.hidden = true;
+  const matrixStatus = document.getElementById("matrixViewState");
+  if (matrixStatus.classList.contains("state-error")) {
+    setViewState("catchupLogsStatus", "Unable to load catch-up logs for this month.", "error");
+    return;
+  }
+  if (!matrixStatus.hidden || !state.monthData) {
+    setViewState("catchupLogsStatus", "Loading catch-up logs…");
+    return;
+  }
+
+  const entries = LOTS.flatMap(lot =>
+    (state.monthData.lots[lot.id]?.items || []).flatMap(item =>
+      (item.catchUps || []).map(entry => ({ lot, item, entry }))
+    )
+  ).sort((a, b) => (b.entry.date || "").localeCompare(a.entry.date || "")
+    || (b.entry.loggedAt || "").localeCompare(a.entry.loggedAt || ""));
+
+  for (const { lot, item, entry } of entries) {
+    const row = body.insertRow();
+    for (const value of [
+      formatDate(entry.date),
+      [lot.name, lot.description].filter(Boolean).join(" · "),
+      item.name || "Unnamed item",
+      `${formatQuantity(Number(entry.qty))} ${item.unit || ""}`.trim(),
+      entry.receivedBy || "—",
+      entry.remarks || "—"
+    ]) row.insertCell().textContent = value;
+  }
+
+  table.hidden = entries.length === 0;
+  setViewState("catchupLogsStatus", entries.length
+    ? `${entries.length} catch-up ${entries.length === 1 ? "delivery" : "deliveries"}`
+    : "No catch-up deliveries recorded for this month.");
 }
 
 function applyMatrixFilters() {
@@ -848,6 +898,7 @@ function setMatrixMode(mode) {
 
 async function loadMonth() {
   setViewState("matrixViewState", "Loading matrix…");
+  if (activeView() === "catch-up-logs") renderCatchupLogs();
   setViewState("overviewViewState", "Loading monthly summary…");
   try {
     await ensureMonthData(monthKey(), ensureDisplayName());
@@ -1319,22 +1370,62 @@ function activeLotData() {
   return state.monthData.lots[state.lotId];
 }
 
-function addItem() {
-  const choice = document.getElementById("matrixItemChoice");
+function setAddItemError(message = "", invalidName = false) {
+  const error = document.getElementById("matrixAddItemError");
+  const input = document.getElementById("matrixCustomItemName");
+  error.textContent = message;
+  error.hidden = !message;
+  if (invalidName) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+}
+
+function addItem(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("addItemButton");
+  if (button.disabled) return;
+  const customName = document.getElementById("matrixCustomItemName");
+  const name = customName.value.trim();
+  if (!name) {
+    setAddItemError("Enter an item name.", true);
+    customName.focus();
+    return;
+  }
+  if (!state.monthData || state.configurationError) {
+    setAddItemError("The matrix is unavailable. Reload the selected month and try again.");
+    return;
+  }
+  if (activeLotData().items.some(item => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    setAddItemError("An item with that name already exists in this lot.", true);
+    customName.focus();
+    return;
+  }
+  setAddItemError();
   const id = makeId();
+  const key = monthKey();
+  const lotId = state.lotId;
+  const sameLot = () => monthKey() === key && state.lotId === lotId;
   const beforeData = cloneMonthData(state.monthData);
   activeLotData().items.push({
     id,
     unit: state.units[0],
-    name: choice.value,
+    name,
     unitPrice: 0,
     orderQty: 0,
     quantities: {},
     catchUps: []
   });
+  button.disabled = true;
   render();
-  persist(beforeData).then(saved => {
-    if (!saved || document.activeElement !== document.getElementById("addItemButton")) return;
+  persist(beforeData, error => {
+    if (!sameLot()) return;
+    setAddItemError(error?.code === "permission-denied"
+      ? "Firebase denied the save. Ask an administrator to check the deployed item catalog and matrix rules."
+      : "The item could not be saved. Your typed name is still here. Try again.");
+  }).then(saved => {
+    if (!saved || !sameLot()) return;
+    if (customName.value.trim() === name) customName.value = "";
+    if (!form.contains(document.activeElement) && document.activeElement !== document.body) return;
     const row = document.querySelector(`#matrixBody tr[data-item-id="${CSS.escape(id)}"]`);
     if (!row) return;
     if (row.hidden) {
@@ -1343,21 +1434,9 @@ function addItem() {
     }
     showMatrixCardFor(row);
     row.querySelector(".item-input")?.focus();
+  }).finally(() => {
+    button.disabled = false;
   });
-}
-
-function useSampleDeliveryDate() {
-  const existingDates = new Set(activeLotData().deliveryDates.map(entry => entry.date));
-  const days = new Date(Date.UTC(state.year, state.monthNumber, 0)).getUTCDate();
-  const date = Array.from({ length: days }, (_, index) =>
-    `${monthKey()}-${String(index + 1).padStart(2, "0")}`
-  ).find(value => !existingDates.has(value));
-  if (!date) {
-    showToast("Every date in this month is already in this lot.");
-    return;
-  }
-  document.getElementById("deliveryDateInput").value = date;
-  document.getElementById("addDateButton").focus();
 }
 
 function addDeliveryDate() {
@@ -1404,7 +1483,7 @@ function handleDateAction(button) {
 function deleteItem(itemId) {
   const lotData = activeLotData();
   const item = lotData.items.find(entry => entry.id === itemId);
-  if (!item || !window.confirm(`Delete "${item.name || "this item"}" from the matrix? Its complete item and delivery history will remain in the Audit Log.`)) return;
+  if (!item || !window.confirm(`Delete "${item.name || "this item"}" from the matrix? Its complete item and delivery history will remain in Activity Logs.`)) return;
   const beforeData = cloneMonthData(state.monthData);
   lotData.items = lotData.items.filter(entry => entry.id !== itemId);
   render();
@@ -1419,7 +1498,12 @@ function updateCell(input) {
   const beforeData = cloneMonthData(state.monthData);
   if (field === "name") {
     const name = input.value.trim();
-    const duplicate = name && activeLotData().items.some(entry =>
+    if (!name) {
+      showToast("Item name is required.");
+      input.value = item.name;
+      return;
+    }
+    const duplicate = activeLotData().items.some(entry =>
       entry.id !== item.id && entry.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase()
     );
     if (duplicate) {
@@ -1552,7 +1636,11 @@ async function copyPreviousMonth() {
   }
   const currentLot = activeLotData();
   if (currentLot.items.length && !window.confirm("Replace this lot's current item list with the previous month's items? Current delivery and catch-up entries on these rows will be removed.")) return;
-  const names = previousLot.items.map(item => item.name.trim().toLocaleLowerCase()).filter(Boolean);
+  const names = previousLot.items.map(item => item.name.trim().toLocaleLowerCase());
+  if (names.some(name => !name)) {
+    showToast("Name the unnamed items in the previous month before copying.");
+    return;
+  }
   if (new Set(names).size !== names.length) {
     showToast("The previous month contains duplicate item names. Resolve those duplicates before copying the items.");
     return;
@@ -1708,7 +1796,7 @@ function showPublicScreen(showSignIn) {
   document.getElementById("authScreen").hidden = !showSignIn;
 }
 
-function showAuthMode(mode, message = "") {
+export function showAuthMode(mode, message = "") {
   const isPending = mode === "pending";
   const authCopy = document.getElementById("authCopy");
   document.getElementById("loginPassword").type = "password";
@@ -1966,14 +2054,6 @@ function stopAppSubscriptions() {
 }
 
 function setupEvents() {
-  document.getElementById("openSignInButton").addEventListener("click", () => {
-    showAuthMode("login", document.getElementById("authMessage").textContent);
-    document.getElementById("authTitle").focus();
-  });
-  document.getElementById("backToLandingButton").addEventListener("click", () => {
-    showPublicScreen(false);
-    document.getElementById("openSignInButton").focus();
-  });
   document.querySelectorAll("a[data-view-link]").forEach(link => {
     link.addEventListener("click", event => {
       event.preventDefault();
@@ -2189,8 +2269,17 @@ function setupEvents() {
     document.getElementById("newYearInput").value = String(Math.max(2026, state.year + 1));
     document.getElementById("yearDialog").showModal();
   });
-  document.getElementById("addItemButton").addEventListener("click", addItem);
-  document.getElementById("sampleDeliveryDateButton").addEventListener("click", useSampleDeliveryDate);
+  document.getElementById("matrixAddItemForm").addEventListener("submit", addItem);
+  document.getElementById("matrixItemChoice").addEventListener("change", event => {
+    const input = document.getElementById("matrixCustomItemName");
+    input.value = event.currentTarget.value;
+    if (!input.value) input.focus();
+    setAddItemError();
+  });
+  document.getElementById("matrixCustomItemName").addEventListener("input", () => {
+    document.getElementById("matrixItemChoice").value = "";
+    setAddItemError();
+  });
   document.getElementById("addDateButton").addEventListener("click", () => {
     try {
       addDeliveryDate();
@@ -2381,5 +2470,5 @@ try {
   });
 } catch (error) {
   console.error(error?.code ?? "unknown", error?.message ?? String(error));
-  showAuthMode("login", error instanceof Error ? error.message : "Unable to initialize the workspace.");
+  throw error;
 }

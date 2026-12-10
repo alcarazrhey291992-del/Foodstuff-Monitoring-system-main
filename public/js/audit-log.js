@@ -108,5 +108,5 @@ try {
   }
 } catch (error) {
   console.error(error?.code ?? "unknown", error?.message ?? String(error));
-  auditStatus.textContent = error instanceof Error ? error.message : "Unable to load audit history.";
+  auditStatus.textContent = error instanceof Error ? error.message : "Unable to load activity logs.";
 }

@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./print.css" media="print">
-  <script type="module" src="./js/app.js"></script>
+  <script src="./js/sign-in-entry.js" defer></script>
 </head>
 <body>
   <main class="landing-screen" id="landingScreen" aria-labelledby="landingTitle">
@@ -127,8 +127,9 @@
       <div class="sidebar-navigation">
         <nav class="sidebar-nav" aria-labelledby="workspaceNavTitle">
           <h2 class="nav-label" id="workspaceNavTitle">WORKSPACE</h2>
-          <a class="sidebar-link" href="#matrix" data-view-link="matrix"><span aria-hidden="true">▦</span> Monthly Matrix</a>
           <a class="sidebar-link" href="#overview" data-view-link="overview"><span aria-hidden="true">▤</span> Dashboard</a>
+          <a class="sidebar-link" href="#matrix" data-view-link="matrix"><span aria-hidden="true">▦</span> Monthly Matrix</a>
+          <a class="sidebar-link" href="#catch-up-logs" data-view-link="catch-up-logs"><span aria-hidden="true">◷</span> Catch-up Logs and Delivery Summary</a>
           <a class="sidebar-link" href="#comments" data-view-link="comments"><span aria-hidden="true">◉</span> Comments</a>
           <a class="sidebar-link" href="#notifications" data-view-link="notifications"><span aria-hidden="true">♧</span> Notifications <span class="count-badge" id="sidebarNotificationBadge">0</span></a>
           <a class="sidebar-link" href="#export" data-view-link="export"><span aria-hidden="true">⇩</span> Print &amp; Export</a>
@@ -136,7 +137,6 @@
         <nav class="sidebar-nav" id="adminNavigation" aria-labelledby="adminNavTitle" hidden>
           <h2 class="nav-label" id="adminNavTitle">ADMINISTRATION</h2>
           <a class="sidebar-link" href="#users" data-view-link="users"><span aria-hidden="true">♙</span> User Management</a>
-          <a class="sidebar-link" href="#login-history" data-view-link="login-history"><span aria-hidden="true">◷</span> Login History</a>
           <a class="sidebar-link" href="#audit" data-view-link="audit"><span aria-hidden="true">☷</span> Activity Logs</a>
           <a class="sidebar-link" href="#config" data-view-link="config"><span aria-hidden="true">⚙</span> Measurement Units</a>
         </nav>
@@ -174,7 +174,7 @@
         </div>
       </section>
 
-      <div class="workspace-period">
+      <div class="workspace-period" id="workspacePeriod">
         <label for="yearSelect">Year</label>
         <select class="control" id="yearSelect"></select>
         <button class="button button-top-add" id="addYearButton" type="button" aria-label="Add year">+</button>
@@ -190,7 +190,7 @@
         <nav class="lot-tabs" id="lotTabs" aria-label="Foodstuff lots"></nav>
         <nav class="view-subtabs" aria-label="Matrix sections">
           <a href="#matrix" data-view-link="matrix">Matrix</a>
-          <a href="#overview" data-view-link="overview">Undelivered / Catch-up Logs</a>
+          <a href="#catch-up-logs" data-view-link="catch-up-logs">Catch-up Logs and Delivery Summary</a>
         </nav>
         <section class="matrix-section" aria-labelledby="matrixTitle">
           <div class="section-heading matrix-heading">
@@ -213,11 +213,14 @@
               <div class="date-tools">
                 <label for="deliveryDateInput">New delivery date</label>
                 <input class="control" id="deliveryDateInput" type="date">
-                <button class="button button-light" id="sampleDeliveryDateButton" type="button">Use sample date</button>
                 <button class="button button-primary" id="addDateButton" type="button">+ Add date column</button>
-                <label for="matrixItemChoice">Item to add</label>
-                <select class="control" id="matrixItemChoice"></select>
-                <button class="button button-primary" id="addItemButton" type="button">+ Add item</button>
+                <form class="matrix-add-item" id="matrixAddItemForm">
+                  <label class="visually-hidden" for="matrixItemChoice">Item to add</label>
+                  <select class="control" id="matrixItemChoice"><option value="">Custom item</option></select>
+                  <input class="control" id="matrixCustomItemName" type="text" maxlength="160" aria-label="Custom item name" aria-describedby="matrixAddItemError" placeholder="Type an item name" autocomplete="off">
+                  <button class="button button-primary" id="addItemButton" type="submit">+ Add item</button>
+                  <p class="matrix-item-error" id="matrixAddItemError" role="alert" hidden></p>
+                </form>
               </div>
             </div>
           </section>
@@ -253,6 +256,69 @@
           </div>
           <p class="matrix-hint">Tip: Use the arrow keys to move between editable cells. Right-click a cell or use its + marker to comment. Quantities and prices must be zero or greater.</p>
         </section>
+      </section>
+
+      <section class="content-view" data-app-view="catch-up-logs" aria-labelledby="catchupLogsTitle" hidden>
+        <header class="view-titlebar"><h2 id="catchupLogsTitle">Catch-up Logs and Delivery Summary</h2></header>
+        <p class="view-description catchup-logs-description">Catch-up deliveries for orders in the selected month, across all lots.</p>
+        <p class="view-state" id="catchupLogsStatus" role="status"></p>
+        <div class="audit-table-scroll" id="catchupLogsTable" tabindex="0" role="region" aria-label="Catch-up deliveries" hidden>
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th scope="col">Delivery date</th>
+                <th scope="col">Lot</th>
+                <th scope="col">Item</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Received by</th>
+                <th scope="col">Remarks</th>
+              </tr>
+            </thead>
+            <tbody id="catchupLogsRows"></tbody>
+          </table>
+        </div>
+        <h3 class="catchup-summary-title">Item Delivery Summary</h3>
+        <div class="overview-controls" aria-label="Filter and export item delivery summary">
+          <div class="overview-status-filters" role="group" aria-label="Filter items by delivery status">
+            <button class="button button-light active" type="button" data-overview-status="all" aria-pressed="true">All items</button>
+            <button class="button button-light" type="button" data-overview-status="undelivered" aria-pressed="false">Undelivered only</button>
+            <button class="button button-light" type="button" data-overview-status="partial" aria-pressed="false">Partially delivered</button>
+            <button class="button button-light" type="button" data-overview-status="fully" aria-pressed="false">Fully delivered</button>
+          </div>
+          <label class="overview-search">
+            <span>Search item</span>
+            <input class="control" id="overviewItemSearch" type="search" autocomplete="off" placeholder="Search item name">
+          </label>
+          <label class="overview-lot-filter">
+            <span>Lot</span>
+            <select class="control" id="overviewLotFilter">
+              <option value="">All lots</option>
+            </select>
+          </label>
+          <button class="button button-export" id="overviewExportButton" type="button">Export CSV</button>
+          <button class="button button-light" id="overviewPrintButton" type="button">Print / Save PDF</button>
+        </div>
+        <p class="overview-empty" id="overviewEmptyState" role="status" aria-live="polite" hidden></p>
+        <div class="summary-table-scroll">
+          <table class="audit-table summary-table" id="overviewTable">
+            <caption class="visually-hidden">Item delivery summary for the selected month</caption>
+            <thead>
+              <tr>
+                <th scope="col">Item name</th>
+                <th scope="col">Unit</th>
+                <th scope="col">Unit price (PHP)</th>
+                <th scope="col">Ordered quantity</th>
+                <th scope="col">Delivered quantity</th>
+                <th scope="col">Delivered amount (PHP)</th>
+                <th scope="col">Undelivered quantity</th>
+                <th scope="col">Undelivered amount (PHP)</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="summaryRows"></tbody>
+            <tfoot id="summaryFoot"></tfoot>
+          </table>
+        </div>
       </section>
 
       <section class="content-view summary-section" data-app-view="overview" aria-labelledby="summaryTitle" hidden>
@@ -293,47 +359,6 @@
               <p id="dashboardTrendChartStatus" role="status">Loading monthly history…</p>
             </div>
           </section>
-        </div>
-        <div class="overview-controls" aria-label="Filter and export overview">
-          <div class="overview-status-filters" role="group" aria-label="Filter items by delivery status">
-            <button class="button button-light active" type="button" data-overview-status="all" aria-pressed="true">All items</button>
-            <button class="button button-light" type="button" data-overview-status="undelivered" aria-pressed="false">Undelivered only</button>
-            <button class="button button-light" type="button" data-overview-status="partial" aria-pressed="false">Partially delivered</button>
-            <button class="button button-light" type="button" data-overview-status="fully" aria-pressed="false">Fully delivered</button>
-          </div>
-          <label class="overview-search">
-            <span>Search item</span>
-            <input class="control" id="overviewItemSearch" type="search" autocomplete="off" placeholder="Search item name">
-          </label>
-          <label class="overview-lot-filter">
-            <span>Lot</span>
-            <select class="control" id="overviewLotFilter">
-              <option value="">All lots</option>
-            </select>
-          </label>
-          <button class="button button-export" id="overviewExportButton" type="button">Export CSV</button>
-          <button class="button button-light" id="overviewPrintButton" type="button">Print / Save PDF</button>
-        </div>
-        <p class="overview-empty" id="overviewEmptyState" role="status" aria-live="polite" hidden></p>
-        <div class="summary-table-scroll">
-          <table class="audit-table summary-table" id="overviewTable">
-            <caption class="visually-hidden">Item delivery summary for the selected month</caption>
-            <thead>
-              <tr>
-                <th scope="col">Item name</th>
-                <th scope="col">Unit</th>
-                <th scope="col">Unit price (PHP)</th>
-                <th scope="col">Ordered quantity</th>
-                <th scope="col">Delivered quantity</th>
-                <th scope="col">Delivered amount (PHP)</th>
-                <th scope="col">Undelivered quantity</th>
-                <th scope="col">Undelivered amount (PHP)</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody id="summaryRows"></tbody>
-            <tfoot id="summaryFoot"></tfoot>
-          </table>
         </div>
       </section>
 
@@ -393,15 +418,15 @@
             <div class="export-actions">
               <button class="button button-export" type="submit" value="csv">Export CSV</button>
               <button class="button button-export" type="submit" value="print">Print / Save PDF</button>
+              <button class="button button-light" id="exportAllDataButton" type="button">Export all data</button>
             </div>
           </fieldset>
         </form>
-        <button class="button button-light" id="exportAllDataButton" type="button">Export all data</button>
       </section>
 
-      <section class="content-view embedded-view admin-embedded-view" data-app-view="audit" hidden aria-label="Audit Log">
-        <header class="view-titlebar"><h2>Audit Log</h2><p id="auditViewState" class="view-state" role="status" aria-live="polite">Loading audit history…</p></header>
-        <iframe title="Audit Log" data-src="./audit-log.html"></iframe>
+      <section class="content-view embedded-view admin-embedded-view" data-app-view="audit" hidden aria-label="Activity Logs">
+        <header class="view-titlebar"><h2>Activity Logs</h2><p id="auditViewState" class="view-state" role="status" aria-live="polite">Loading activity logs…</p></header>
+        <iframe title="Activity Logs" data-src="./audit-log.html"></iframe>
       </section>
       <section class="content-view access-restricted-view" data-app-view="restricted" hidden>
         <header class="view-titlebar"><h2>Access restricted</h2></header>
