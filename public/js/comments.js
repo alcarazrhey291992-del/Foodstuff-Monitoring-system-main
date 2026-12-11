@@ -12,7 +12,7 @@ import {
   updateDoc,
   where,
   writeBatch
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 
 const READ_COMMENTS_KEY = "dswd-foodstuff-read-comments";
 const READ_NOTIFICATIONS_KEY = "dswd-foodstuff-read-notifications";

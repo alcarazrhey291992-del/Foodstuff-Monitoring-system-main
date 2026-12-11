@@ -1,5 +1,5 @@
 import { getMonthData, LOTS } from "./db.js";
-import { getDeliveryCompletion, getMonthTotals } from "./matrix.js";
+import { getDeliveryCompletion, getMonthTotals } from "./matrix.js?v=2";
 import { formatMoney } from "./ui.js";
 
 const MONTH_FORMAT = new Intl.DateTimeFormat("en-PH", { month: "short", timeZone: "UTC" });

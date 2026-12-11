@@ -36,7 +36,7 @@ import {
   collection,
   serverTimestamp,
   setDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 import {
   addComment,
   addReply,
@@ -60,9 +60,9 @@ import {
   updateComment
 } from "./comments.js";
 import { buildLotReport, downloadLotReport, exportAllData, exportCurrentLot, printLotReport } from "./export.js";
-import { getDeliveryCompletion, getDeliveryStatus, getItemTotals, getRowStatus } from "./matrix.js";
+import { getDeliveryCompletion, getDeliveryStatus, getItemTotals, getRowStatus } from "./matrix.js?v=2";
 import { formatDate, formatMoney, formatQuantity, renderItemChoices, renderLotTabs, renderMatrix } from "./ui.js";
-import { renderDashboardCharts, resetDashboardCharts } from "./dashboard-charts.js";
+import { renderDashboardCharts, resetDashboardCharts } from "./dashboard-charts.js?v=2";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",

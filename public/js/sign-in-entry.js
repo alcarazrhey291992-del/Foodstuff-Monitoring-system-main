@@ -6,7 +6,7 @@
   let authApp;
   let startupMessage = "Loading sign-in…";
 
-  openSignIn.addEventListener("click", () => {
+  function showSignIn() {
     if (authApp) {
       authApp.showAuthMode("login", authMessage.textContent);
     } else {
@@ -15,9 +15,15 @@
       authMessage.textContent = startupMessage;
     }
     document.getElementById("authTitle").focus();
+  }
+
+  openSignIn.addEventListener("click", event => {
+    event.preventDefault();
+    showSignIn();
   });
 
-  document.getElementById("backToLandingButton").addEventListener("click", () => {
+  document.getElementById("backToLandingButton").addEventListener("click", event => {
+    event.preventDefault();
     authScreen.hidden = true;
     landing.hidden = false;
     openSignIn.focus();
@@ -29,7 +35,13 @@
     authMessage.textContent = startupMessage;
   });
 
-  import("./app.js").then(app => {
+  if (window.location.hash === "#authScreen" || window.location.hash === "#landingScreen") {
+    if (window.location.hash === "#authScreen") showSignIn();
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }
+  document.documentElement.classList.add("sign-in-entry-ready");
+
+  import("./app.js?v=2").then(app => {
     authApp = app;
     if (authMessage.textContent === startupMessage) authMessage.textContent = "";
   }).catch(error => {

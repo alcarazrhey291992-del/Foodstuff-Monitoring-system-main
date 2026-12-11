@@ -1,5 +1,5 @@
 import { LOTS } from "./db.js";
-import { getItemTotals } from "./matrix.js";
+import { getItemTotals } from "./matrix.js?v=2";
 import { formatDate, formatMoney, formatQuantity } from "./ui.js";
 
 function csvCell(value) {

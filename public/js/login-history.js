@@ -8,7 +8,7 @@ import {
   serverTimestamp,
   updateDoc,
   where
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 
 const pendingList = document.getElementById("pendingRequests");
 const pendingStatus = document.getElementById("pendingRequestsStatus");

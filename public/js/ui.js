@@ -1,5 +1,5 @@
 import { LOTS } from "./db.js";
-import { getDeliveryStatus, getItemTotals, getLotTotals, getMonthTotals, getRowStatus } from "./matrix.js";
+import { getDeliveryStatus, getItemTotals, getLotTotals, getMonthTotals, getRowStatus } from "./matrix.js?v=2";
 
 const ITEM_CHOICES_BY_LOT = {
   lot1: [

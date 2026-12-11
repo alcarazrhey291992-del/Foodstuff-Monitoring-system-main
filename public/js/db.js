@@ -11,7 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   where,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 
 const STORAGE_KEY = "dswd-sanctuary-foodstuff-v1";
 

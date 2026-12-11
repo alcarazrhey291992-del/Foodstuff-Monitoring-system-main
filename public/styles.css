@@ -142,6 +142,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: #fff;
   background: #0b3988;
   font-size: 14px;
+  text-decoration: none;
 }
 .landing-hero .landing-sign-in:hover { background: #082d6e; }
 .landing-sign-in span { font-size: 20px; }
@@ -227,6 +228,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .auth-back-button { display: block; margin: 0 0 10px; }
 body:has(.auth-screen:not([hidden]), .landing-screen:not([hidden])) { min-width: 0; }
 .auth-screen[hidden] { display: none; }
+html:not(.sign-in-entry-ready) #authScreen:target { display: flex !important; }
+html:not(.sign-in-entry-ready):has(#authScreen:target) #landingScreen { display: none; }
+a.auth-back-button { width: fit-content; text-decoration: none; }
+a.auth-back-button:hover { text-decoration: underline; }
 .app-shell { min-height: 100vh; display: block; }
 .app-shell[hidden] { display: none; }
 .full-width { width: 100%; }

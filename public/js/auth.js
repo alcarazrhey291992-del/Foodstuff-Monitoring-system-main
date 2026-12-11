@@ -12,11 +12,11 @@ import {
   signInWithPopup,
   signOut,
   updateProfile
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "../vendor/firebase/10.12.2/firebase-auth.js";
 import {
   doc,
   getDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 
 export const ADMINS = ["asanctuary171@gmail.com", "sc.foncr@dswd.gov.ph", "mmobileaseph@gmail.com"];
 export const ADMIN_EMAIL = ADMINS[0];

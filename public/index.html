@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./print.css" media="print">
-  <script src="./js/sign-in-entry.js" defer></script>
+  <script src="./js/sign-in-entry.js?v=2" defer></script>
 </head>
 <body>
   <main class="landing-screen" id="landingScreen" aria-labelledby="landingTitle">
@@ -26,7 +26,7 @@
         <section class="landing-hero">
           <h1 id="landingTitle" tabindex="-1">Foodstuff Delivery Monitoring System</h1>
           <p>Track foodstuff deliveries, review monthly totals, and coordinate follow-ups for Sanctuary Center.</p>
-          <button class="button landing-sign-in" id="openSignInButton" type="button">Sign In <span aria-hidden="true">&rarr;</span></button>
+          <a class="button landing-sign-in" id="openSignInButton" href="#authScreen">Sign In <span aria-hidden="true">&rarr;</span></a>
         </section>
         <section class="landing-features" aria-label="Workspace features">
           <div>
@@ -47,7 +47,7 @@
   </main>
   <main class="auth-screen" id="authScreen" hidden>
     <section class="auth-card" aria-labelledby="authTitle">
-      <button class="auth-text-button auth-back-button" id="backToLandingButton" type="button"><span aria-hidden="true">&larr;</span> Back to home</button>
+      <a class="auth-text-button auth-back-button" id="backToLandingButton" href="#landingScreen"><span aria-hidden="true">&larr;</span> Back to home</a>
       <header class="auth-brand">
         <div class="auth-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -59,6 +59,7 @@
         <p class="auth-brand-description">Foodstuff Delivery Monitoring System</p>
       </header>
       <h1 id="authTitle" tabindex="-1">Sign in to your account</h1>
+      <noscript><p>Enable JavaScript in your browser to sign in.</p></noscript>
       <p class="auth-copy" id="authCopy" hidden></p>
       <form id="emailLoginForm">
         <label class="field-label" for="loginEmail">Email address</label>

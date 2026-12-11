@@ -9,7 +9,7 @@ import {
   runTransaction,
   serverTimestamp,
   updateDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "../vendor/firebase/10.12.2/firebase-firestore.js";
 
 const memberRows = document.getElementById("memberRows");
 const usersStatus = document.getElementById("usersStatus");
