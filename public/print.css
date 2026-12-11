@@ -13,6 +13,7 @@
   .lot-report-print th, .lot-report-print td { padding: 4px; border: 1px solid var(--print-border); text-align: left; }
   body { min-width: 0; color: var(--print-ink); background: var(--white); font: 9pt Arial, sans-serif; }
   .app-shell { display: block; min-height: 0; }
+  .mobile-workspace-nav { display: none !important; }
   .sidebar, .sidebar-scrim, .topbar, .workspace-period, .toolbar, .date-tools, .matrix-hint, .matrix-card-controls, .view-titlebar, .storage-warning, .dialog, .toast, .lot-tabs, .view-subtabs, .notifications-view, .embedded-view, .configuration-view, .export-view { display: none !important; }
   .content-view:not(.matrix-view) { display: none !important; }
   .matrix-view { display: block !important; }
@@ -92,7 +93,7 @@
   .matrix-table thead tr:first-child th, .matrix-table thead tr:nth-child(2) th { position: static; }
   .matrix-table input, .matrix-table select { min-width: 0; min-height: 0; padding: 0; border: 0; color: var(--print-ink); background: transparent; font-size: 7pt; }
   .matrix-table .item-input { min-width: 0; }
-  .date-actions, .matrix-table .cell-action { display: none; }
+  .date-actions, .matrix-table [data-action="delete-item"] { display: none; }
   .status-label, .item-history, .empty-history { font-size: 6pt; }
   .matrix-table tfoot td { position: static !important; background: var(--total-cell) !important; }
   .matrix-table tr { break-inside: avoid; }

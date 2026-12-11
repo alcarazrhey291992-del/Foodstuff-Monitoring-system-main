@@ -10,8 +10,6 @@ The system addresses the operational need to answer three questions: what was sc
 
 **Live site** [Foodstuff Delivery Monitoring System](https://sc-foodstuff-monitoring-system.web.app/)
 
-**Presentation** [10–15 minute defense script](./PRESENTATION-SCRIPT.md)
-
 This guide describes the documented implementation. Confirm that the deployed website and Firestore rules match the repository before relying on any access-control or data-integrity behavior.
 
 ## 1. Start at the landing page
@@ -179,58 +177,9 @@ Matrix changes use a transaction to check previously loaded records against curr
 - Verify that audit records cannot be independently fabricated, modified, or deleted by unauthorized users. Do not describe the logs as tamper-proof without testing.
 - Access rules in the repository take effect on the live database after publishing them to Firebase. Use a separate test project or emulator when testing security rules and destructive operations where possible.
 
-## 10. Run and deploy
-
-Open a terminal in the folder containing `firebase.json`, `.firebaserc`, and `firestore.rules`. To serve the files locally with Python:
-
-```cmd
-python -m http.server 5500 --bind 127.0.0.1 --directory public
-```
-
-Use [localhost:5500](http://localhost:5500/) so the browser loads JavaScript modules over HTTP. The local site uses the configured Firebase project. Use authorized test accounts and data.
-
-For production, install the Firebase CLI, sign in with a Google account that has project deployment access, and confirm `sc-foodstuff-monitoring-system` appears in `firebase projects:list`. Review the rules already deployed in Firebase before publishing your workspace version.
-
-```cmd
-firebase deploy --only firestore:rules --project sc-foodstuff-monitoring-system
-firebase deploy --only hosting --project sc-foodstuff-monitoring-system
-```
-
-Enable the intended Firebase Authentication providers and ensure the hosted domain is authorized. After deploying, verify sign-in, administrator/member navigation, a custom item save and reuse in another month, catch-up totals, and CSV/PDF output using test data. [Firebase Hosting deployment](https://firebase.google.com/docs/hosting/quickstart)
-
-| Symptom | What to check |
-|---|---|
-| Page opens from a `file:///` address | Use localhost or the hosted URL. |
-| Sign-in could not load | Confirm Hosting serves the latest files. Hard-refresh once and check the browser console for the first **Unable to load the application** error. |
-| `auth/unauthorized-domain` | Check **Authentication → Settings → Authorized domains** for the hostname being used. |
-| Firebase denies an item save | Compare the published rules with local `firestore.rules`. The `itemCatalog` match must be at database root alongside the `matrices` match. Verify the account’s email and membership approval. |
-| Approval email absent | Confirm the request was approved in User Management and check the Trigger Email extension, SMTP configuration, and the mail document’s delivery state. |
 
 
-## 11. Verification checklist (proposed test plan)
-
-Record the environment, date, test account role, observed result, evidence, and pass/fail status. These are expected outcomes, not claims that tests have already passed.
-
-| Test | Expected result |
-|---|---|
-| Unverified account / verified pending account | No workspace access; pending user can wait for approval. |
-| Approved member / administrator | Correct workspace and permitted administrative access. |
-| Member directly requests protected data or unit writes | Security Rules deny unauthorized operations. |
-| Revoke a member with an active session | Protected operations are denied after revocation is applied. |
-| Blank name, duplicate item/date, negative price/quantity | Invalid application inputs are rejected; test backend enforcement separately. |
-| Custom item in one month, then another month/device | Saved catalog name can be reused within the same lot. |
-| Proposed 10, actual 4, catch-up 5 | Delivered 9, remaining 1; monetary reports reconcile. |
-| Catch-up across month boundary | Original order balance updates; actual date appears in appropriate date-range report. |
-| Overdelivery and another item's shortage | Excess cannot cancel the shortage in completion. |
-| Zero proposed value | No completion percentage; trend gap. |
-| Concurrent edits to one record | Outdated save is detected; latest value is available for review. |
-| Disconnect during transaction | Save is not falsely presented as successful; retry after reconnecting. |
-| Audit create/update/delete and actor identity | Valid audit behavior; unauthorized fabrication or mutation rejected if enforced. |
-| Copy previous month into nonempty matrix | Warning shown; replacement behavior is understood and tested on disposable records. |
-| Filtered summary, CSV and print/PDF | Output matches the selected scope and reconciles with recorded data. |
-| Approval with email delivery unavailable | Approval can persist independently; email is not reported delivered merely because queued. |
-
-## 12. Limitations and proposed improvements
+## 10.Limitations and Improvements
 
 The following are not represented as implemented features:
 

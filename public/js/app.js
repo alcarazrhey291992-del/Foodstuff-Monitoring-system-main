@@ -145,13 +145,14 @@ function setActiveView(view = activeView(), updateHash = false) {
   const adminOnlyView = ["login-history", "users", "audit", "config"].includes(allowedView);
   const nextView = adminOnlyView && !isAdminEmail(currentUser?.email) ? "restricted" : allowedView;
   if (updateHash && window.location.hash !== `#${nextView}`) {
-    window.location.hash = nextView;
-    return;
+    window.history.pushState(null, "", `#${nextView}`);
   }
 
+  const viewChanged = document.querySelector("[data-app-view]:not([hidden])")?.dataset.appView !== nextView;
   document.querySelectorAll("[data-app-view]").forEach(section => {
     section.hidden = section.dataset.appView !== nextView;
   });
+  if (viewChanged) window.scrollTo(0, 0);
   document.getElementById("appShell").classList.toggle("catchup-summary-print", nextView === "catch-up-logs");
   const hideWorkspacePeriod = ["audit", "comments", "users", "login-history", "config", "export"].includes(nextView);
   document.getElementById("workspacePeriod").hidden = hideWorkspacePeriod;
@@ -364,8 +365,7 @@ function renderSummaryTable() {
     card.append(lotName, completion, progress);
     card.addEventListener("click", () => {
       lotFilter.value = lot.id;
-      window.location.hash = "catch-up-logs";
-      setActiveView();
+      setActiveView("catch-up-logs", true);
       renderSummaryTable();
       const target = table.hidden
         ? emptyState
@@ -557,7 +557,7 @@ function setSidebarOpen(open) {
   const sidebar = document.getElementById("sidebar");
   shell.classList.toggle("sidebar-open", open);
   toggle.setAttribute("aria-expanded", String(open));
-  const overlay = window.matchMedia("(max-width: 1100px)").matches;
+  const overlay = !window.matchMedia("(min-width: 1101px)").matches;
   if (!open && overlay && sidebar.contains(document.activeElement)) toggle.focus();
   sidebar.inert = overlay && !open;
   sidebar.setAttribute("aria-hidden", String(sidebar.inert));
@@ -2056,8 +2056,8 @@ function stopAppSubscriptions() {
 function setupEvents() {
   document.querySelectorAll("a[data-view-link]").forEach(link => {
     link.addEventListener("click", event => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      setSidebarOpen(false);
       setActiveView(link.dataset.viewLink, true);
     });
   });
@@ -2089,7 +2089,10 @@ function setupEvents() {
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") setSidebarOpen(false);
   });
-  window.matchMedia("(max-width: 1100px)").addEventListener("change", () => setSidebarOpen(false));
+  const desktopLayout = window.matchMedia("(min-width: 1101px)");
+  const syncSidebar = () => setSidebarOpen(false);
+  if (desktopLayout.addEventListener) desktopLayout.addEventListener("change", syncSidebar);
+  else desktopLayout.addListener(syncSidebar);
   setupFreezeSetting("freezeHeaderToggle", "header-frozen", FREEZE_HEADER_STORAGE_KEY);
   setupFreezeSetting("freezePanesToggle", "panes-frozen", FREEZE_PANES_STORAGE_KEY);
   document.getElementById("commentsPanelToggle").addEventListener("click", () => {

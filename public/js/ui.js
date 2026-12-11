@@ -194,6 +194,14 @@ function createRow(item, rowIndex, lotData, units) {
   } else {
     nameCell.append(textElement("div", "No catch-up records", "empty-history"));
   }
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "small-button";
+  remove.textContent = "Delete item";
+  remove.setAttribute("aria-label", item.name ? `Delete item ${item.name}` : "Delete unnamed item");
+  remove.dataset.action = "delete-item";
+  remove.dataset.itemId = item.id;
+  nameCell.append(remove);
   makeCommentable(nameCell, item.id, "item");
   row.append(nameCell);
 
@@ -263,16 +271,6 @@ function createRow(item, rowIndex, lotData, units) {
   makeCommentable(undeliveredAmountCell, item.id, "undeliveredAmount");
   row.append(undeliveredAmountCell);
 
-  const actions = document.createElement("td");
-  actions.className = "cell-action";
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "small-button";
-  remove.textContent = "Delete row";
-  remove.dataset.action = "delete-item";
-  remove.dataset.itemId = item.id;
-  actions.append(remove);
-  row.append(actions);
   return row;
 }
 
@@ -315,7 +313,6 @@ function renderFooter(foot, lotData) {
       makeFooterCell(formatQuantity(totals.undelivered), "qty-cell"),
       makeFooterCell(formatMoney(totals.undeliveredAmount), "money-cell")
     );
-    row.append(makeFooterCell("—", "cell-action"));
     foot.append(row);
   }
   const grand = getLotTotals(lotData);
@@ -328,8 +325,7 @@ function renderFooter(foot, lotData) {
     makeFooterCell(formatMoney(grand.proposedAmount), "money-cell"),
     makeFooterCell(formatMoney(grand.actualAmount), "money-cell"),
     makeFooterCell("By unit above", "qty-cell"),
-    makeFooterCell(formatMoney(grand.undeliveredAmount), "money-cell"),
-    makeFooterCell("—", "cell-action")
+    makeFooterCell(formatMoney(grand.undeliveredAmount), "money-cell")
   );
   foot.append(totalRow);
 }
@@ -394,7 +390,6 @@ export function renderMatrix({ monthData, lotId, units, year, monthNumber, saved
   ]) {
     firstRow.append(makeHeader(label, { rowSpan: 2 }));
   }
-  firstRow.append(makeHeader("Actions", { rowSpan: 2 }));
   const secondRow = document.createElement("tr");
   for (let index = 0; index < lotData.deliveryDates.length; index += 1) {
     secondRow.append(makeHeader("Proposed", { className: "date-subhead" }), makeHeader("Actual", { className: "date-subhead" }));
@@ -406,7 +401,7 @@ export function renderMatrix({ monthData, lotId, units, year, monthNumber, saved
   if (lotData.items.length === 0) {
     const row = document.createElement("tr");
     const cell = makeFooterCell("No items in this lot yet. Add a row to enter the monthly market order.");
-    cell.colSpan = 10 + lotData.deliveryDates.length * 2;
+    cell.colSpan = 9 + lotData.deliveryDates.length * 2;
     cell.className = "empty-row";
     row.append(cell);
     body.append(row);
@@ -417,7 +412,7 @@ export function renderMatrix({ monthData, lotId, units, year, monthNumber, saved
         `${formatDate(date.date)} · Proposed`, `${formatDate(date.date)} · Actual`
       ]),
       "Proposed Deliveries (PHP)", "Actually Delivered (PHP)",
-      "Undelivered Quantity", "Undelivered Amount (PHP)", "Actions"
+      "Undelivered Quantity", "Undelivered Amount (PHP)"
     ];
     lotData.items.forEach((item, index) => {
       const row = createRow(item, index, lotData, units);

@@ -183,6 +183,12 @@
         <select class="control" id="monthSelect"></select>
       </div>
 
+      <nav class="mobile-workspace-nav" aria-label="Workspace views">
+        <a href="#overview" data-view-link="overview">Dashboard</a>
+        <a href="#matrix" data-view-link="matrix">Monthly Matrix</a>
+        <a href="#catch-up-logs" data-view-link="catch-up-logs">Catch-up Logs and Delivery Summary</a>
+      </nav>
+
       <section class="content-view matrix-view" data-app-view="matrix">
         <header class="view-titlebar">
           <h2>Monthly Matrix</h2>
@@ -300,7 +306,7 @@
           <button class="button button-light" id="overviewPrintButton" type="button">Print / Save PDF</button>
         </div>
         <p class="overview-empty" id="overviewEmptyState" role="status" aria-live="polite" hidden></p>
-        <div class="summary-table-scroll">
+        <div class="summary-table-scroll" tabindex="0" role="region" aria-label="Item delivery summary">
           <table class="audit-table summary-table" id="overviewTable">
             <caption class="visually-hidden">Item delivery summary for the selected month</caption>
             <thead>
