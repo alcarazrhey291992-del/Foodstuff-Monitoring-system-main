@@ -8,7 +8,7 @@
 
 **Show / edit:** Presenter on camera, then cut to system landing page. Overlay: Scheduled • Delivered • Outstanding.
 
-**Voice-over:** Good day, everyone. We are presenting the DSWD Sanctuary Center Foodstuff Delivery Monitoring System. The project addresses the need for a centralized record of scheduled foodstuff deliveries, actual deliveries, and outstanding quantities. Our objective is to simplify delivery reconciliation, follow-up, and reporting. Rather than developing a full inventory or procurement system, we focus on monitoring what was expected, what arrived, and what still needs to be delivered.
+**Voice-over:** Good day, everyone. We are presenting the DSWD Sanctuary Center Foodstuff Delivery Monitoring System. The project addresses the need for a centralized record of scheduled foodstuff deliveries, actual deliveries, and outstanding quantities. Our objective is to simplify delivery reconciliation, follow-up, and reporting. Rather than developing a full inventory or procurement system, we focus on monitoring what was expected, what arrived, and what still needs to be delivered. -maybe add a personal story here why we come up with it and issue from your work 
 
 ## Slide 02 — Business workflow and scope (0:40)
 
